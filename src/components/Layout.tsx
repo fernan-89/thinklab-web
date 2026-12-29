@@ -1,9 +1,11 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { onlyRequests } from '../auth/access';
 import { useSession } from '../auth/session';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n';
 
 const NAV: ReadonlyArray<readonly [string, MessageKey]> = [
+  ['/promises', 'nav.promises'],
   ['/assets', 'nav.assets'],
   ['/discovery', 'nav.discovery'],
   ['/incidents', 'nav.incidents'],
@@ -40,7 +42,7 @@ export function Layout() {
       <header className="topbar">
         <span className="brand">ThinkLab</span>
         <nav aria-label={t('shell.mainNav')}>
-          {NAV.map(([to, key]) => (
+          {NAV.filter(([to]) => to !== '/promises' || !onlyRequests(session)).map(([to, key]) => (
             <NavLink key={to} to={to}>
               {t(key)}
             </NavLink>

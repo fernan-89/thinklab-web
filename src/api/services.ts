@@ -1,3 +1,4 @@
+import type { MessageKey } from '../i18n/en';
 import type { ApiClient } from './client';
 import type {
   Asset, AssetCategory, AssetStatus, AuditEntry, BlastRadius, ChainIntegrity, DiscoveredItem, DiscoveredItemStatus, Entitlement, LedgerEntry,
@@ -15,6 +16,7 @@ import type {
   ApprovalPolicy, ApprovalRequest, ApprovalStage, ApprovalStatus, CatalogField, CatalogItem, CatalogItemStatus, Incident, IncidentImpact, IncidentPriority, IncidentStatus, Article, ArticleStatus, ArticleVisibility, Plan, PlanStatus, Problem, ProblemPriority, ProblemStatus, RequestStatus, ServiceRequest, Subscription,
   StockEntry, StockItem, StockStatus,
   TopologyEdge, TopologyNode, TraversalDirection,
+  RegistryPromise,
   InstallKit, InstallKitFamily, InstallKitStatus, InstallOutcome, InstallReport, StickDefinition,
 } from './types';
 
@@ -522,4 +524,37 @@ export const procurementApi = (api: ApiClient) => ({
   bands: () => api.get<ApprovalBand[]>(`${PROCUREMENT}/band/retrieve`),
   createBand: (body: ApprovalBandInput) => api.post<ApprovalBand>(`${PROCUREMENT}/band/initiate`, body),
   retireBand: (id: string) => api.put(`${PROCUREMENT}/band/${id}/control/retire`),
+});
+
+/** A registry that answers the promises contract (platform ADR-001), and the page that shows its items. */
+export interface PromiseRegistry {
+  domain: string;
+  name: MessageKey;
+  page: string;
+}
+
+/** In the order the screen shows them: what protects the estate, then whether it holds, then what was agreed and bought. */
+export const PROMISE_REGISTRIES: readonly PromiseRegistry[] = [
+  { domain: 'it-backup-registry', name: 'nav.backups', page: '/backups' },
+  { domain: 'it-dr-registry', name: 'nav.recovery', page: '/recovery' },
+  { domain: 'it-patch-registry', name: 'nav.patches', page: '/patches' },
+  { domain: 'it-capacity-registry', name: 'nav.capacity', page: '/capacity' },
+  { domain: 'it-cloud-inventory', name: 'nav.cloudInventory', page: '/cloud-inventory' },
+  { domain: 'it-vendor-registry', name: 'nav.vendors', page: '/vendors' },
+  { domain: 'it-license-registry', name: 'nav.licenses', page: '/licenses' },
+  { domain: 'it-procurement', name: 'nav.procurement', page: '/procurement' },
+];
+
+const MOST_PROMISES = 500;
+
+export const promisesApi = (api: ApiClient) => ({
+  /**
+   * The broken promises of a registry, the ones that changed longest ago first. The route returns every broken one, up to the limit, and also those that changed
+   * lately, kept or not: the shortest window is asked for because only the broken ones are shown.
+   */
+  broken: async (registry: PromiseRegistry): Promise<{ broken: RegistryPromise[]; capped: boolean }> => {
+    const promises = await api.get<RegistryPromise[]>(`/${registry.domain}/v1/promises/retrieve`, { changedWithinDays: '1', limit: String(MOST_PROMISES) });
+    const broken = promises.filter((promise) => promise.verdict === 'BROKEN').sort((a, b) => Date.parse(a.changedAt) - Date.parse(b.changedAt));
+    return { broken, capped: broken.length >= MOST_PROMISES };
+  },
 });

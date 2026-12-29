@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { homeOf, onlyRequests } from './auth/access';
 import { useSession } from './auth/session';
 import { Layout } from './components/Layout';
 import { Rail } from './components/Rail';
@@ -27,6 +28,7 @@ import { LoginPage } from './pages/Login';
 import { SsoCompletePage } from './pages/SsoComplete';
 import { AuditPage } from './pages/Audit';
 import { PlanPage } from './pages/Plan';
+import { PromisesPage } from './pages/Promises';
 import { QuickInstallPage } from './pages/QuickInstall';
 import { StockPage } from './pages/Stock';
 import { TopologyPage } from './pages/Topology';
@@ -42,6 +44,7 @@ export function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/sso/complete" element={<SsoCompletePage />} />
         <Route element={session ? <Layout /> : <Navigate to="/login" replace />}>
+          <Route path="/promises" element={onlyRequests(session) ? <Navigate to="/requests" replace /> : <PromisesPage />} />
           <Route path="/assets" element={<AssetsPage />} />
           <Route path="/approvals" element={<ApprovalsPage />} />
           <Route path="/integrations" element={<IntegrationsPage />} />
@@ -68,7 +71,7 @@ export function App() {
           <Route path="/quick-install" element={<QuickInstallPage />} />
           <Route path="/stock" element={<StockPage />} />
         </Route>
-        <Route path="*" element={<Navigate to={session ? '/assets' : '/login'} replace />} />
+        <Route path="*" element={<Navigate to={session ? homeOf(session) : '/login'} replace />} />
       </Routes>
     </>
   );

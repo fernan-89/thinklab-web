@@ -1339,3 +1339,21 @@ export interface StickDefinition {
   kitCount: number;
   systems: { systemId: string; family: InstallKitFamily; role: InstallKitRole; kits: { kitId: string; name: string; language: 'EN' | 'PT'; machineClass: string; revision: number }[] }[];
 }
+
+// ---- promises (platform ADR-001: every registry answers the same shape)
+
+export type PromiseVerdict = 'KEPT' | 'BROKEN' | 'NOT_JUDGED';
+
+/** One promise as a registry judges it when it is read. `code` is there only when it is broken. `changedAt` is when its facts last changed, not since when it is broken. */
+export interface RegistryPromise {
+  id: string;
+  name: string;
+  assetId?: string;
+  verdict: PromiseVerdict;
+  code?: string;
+  status: string;
+  changedAt: string;
+}
+
+/** Codes that warn about something that has not happened yet. */
+export const NOTICE_CODES: string[] = ['AGREEMENT_EXPIRING'];

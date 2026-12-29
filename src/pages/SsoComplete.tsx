@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { sessionApi } from '../api/services';
+import { homeOf } from '../auth/access';
 import { claimsOf } from '../auth/jwt';
 import { useSession } from '../auth/session';
 import { useI18n } from '../i18n';
@@ -27,8 +28,9 @@ export function SsoCompletePage() {
           return;
         }
         // The executor is the token's opaque subject, never the email (personal data must not travel into audit entries).
-        signIn({ organisationId: claims.tid, executor: claims.sub, accessToken: refreshed.accessToken, sso: true, expiresAt: Date.now() + refreshed.expiresIn * 1000 });
-        navigate('/assets', { replace: true });
+        const session = { organisationId: claims.tid, executor: claims.sub, accessToken: refreshed.accessToken, sso: true, expiresAt: Date.now() + refreshed.expiresIn * 1000 };
+        signIn(session);
+        navigate(homeOf(session), { replace: true });
       },
       () => navigate('/login?sso_error=ERR-FED-00401', { replace: true }),
     );
