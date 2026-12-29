@@ -6,7 +6,9 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
 
@@ -23,7 +25,7 @@ export function CloudInventoryPage() {
   const [selectedId, setSelectedId] = useSelectedItem();
 
   const summary = useAsync(() => inventory.summary(), []);
-  const list = useAsync(
+  const list = useList(
     () => inventory.list({ provider: providerFilter || undefined, kind: kindFilter || undefined, state: stateFilter || undefined, presence: presenceFilter || undefined }),
     [providerFilter, kindFilter, stateFilter, presenceFilter],
   );
@@ -65,7 +67,7 @@ export function CloudInventoryPage() {
           <option value="">{t('cloudinv.anyPresence')}</option>
           {RESOURCE_PRESENCES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">

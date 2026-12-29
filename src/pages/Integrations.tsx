@@ -6,7 +6,9 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 import { isId } from './Incidents';
 import { useI18n } from '../i18n';
 
@@ -206,8 +208,8 @@ function LinksPanel({ connections }: { connections: Connection[] }) {
   const [status, setStatus] = useState<LinkStatus | ''>('');
   const [linking, setLinking] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
-  const list = useAsync(
-    () => connector.links({ connectionId: connectionId || undefined, status: status || undefined }),
+  const list = useList(
+    (part) => connector.links({ connectionId: connectionId || undefined, status: status || undefined }, part),
     [connectionId, status],
   );
   const names = new Map(connections.map((c) => [c.id, c.name]));
@@ -235,7 +237,7 @@ function LinksPanel({ connections }: { connections: Connection[] }) {
           <option value="">{t('common.allStatuses')}</option>
           {LINK_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
@@ -257,6 +259,7 @@ function LinksPanel({ connections }: { connections: Connection[] }) {
         )}
         {selectedId && <LinkDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
+      <LoadMore list={list} />
     </>
   );
 }
@@ -313,9 +316,7 @@ function LinkDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
   const { api } = useSession();
   const connector = connectorApi(api);
   const detail = useAsync<{ link: TicketLink; trail: AuditEntry[] }>(async () => {
-    const [links, trail] = await Promise.all([connector.links({}), connector.linkAuditLog(id)]);
-    const link = links.find((candidate) => candidate.id === id);
-    if (!link) throw new Error(t('integrations.linkGone'));
+    const [link, trail] = await Promise.all([connector.linkById(id), connector.linkAuditLog(id)]);
     return { link, trail };
   }, [id]);
   const [confirming, setConfirming] = useState(false);

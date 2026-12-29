@@ -3,15 +3,16 @@ import { discoveryApi } from '../api/services';
 import { ASSET_CATEGORIES, DISCOVERED_ITEM_STATUSES, type AssetCategory, type DiscoveredItem, type DiscoveredItemStatus } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useI18n } from '../i18n';
-import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 
 export function DiscoveryPage() {
   const { t, status: statusLabel } = useI18n();
   const { api } = useSession();
   const discovery = discoveryApi(api);
   const [status, setStatus] = useState<DiscoveredItemStatus | ''>('DISCOVERED');
-  const list = useAsync(() => discovery.list({ status: status || undefined }), [status]);
+  const list = useList((part) => discovery.list({ status: status || undefined }, part), [status]);
 
   return (
     <section>
@@ -24,7 +25,7 @@ export function DiscoveryPage() {
             <option key={s} value={s}>{statusLabel(s)}</option>
           ))}
         </select>
-        <span className="muted">{list.loading ? t('common.loading') : t('discovery.count', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} text="discovery.count" />
       </div>
       <ProblemBanner error={list.error} />
       {list.data?.length === 0 && !list.loading && <Empty>{t('discovery.empty')}</Empty>}
@@ -33,6 +34,7 @@ export function DiscoveryPage() {
           <ItemCard key={item.id} item={item} onChanged={list.reload} />
         ))}
       </ul>
+      <LoadMore list={list} />
     </section>
   );
 }

@@ -64,6 +64,9 @@ export const pt: Record<MessageKey, string> = {
 
   'common.loading': 'Carregando...',
   'common.shown': '{count} exibidos',
+  'common.newestAndMore': '{count} mais recentes, há mais',
+  'common.shownAndMore': '{count} exibidos, há mais',
+  'common.loadMore': 'Carregar mais',
   'common.close': 'Fechar',
   'common.cancel': 'Cancelar',
   'common.choose': 'Escolha...',
@@ -325,7 +328,6 @@ export const pt: Record<MessageKey, string> = {
   'integrations.linkItemToTicket': 'Vincular um item a um ticket',
   'integrations.itemId': 'Id do item',
   'integrations.sentWarning': 'O título e a descrição do item são enviados ao provedor: não coloque dados pessoais neles.',
-  'integrations.linkGone': 'Esse vínculo não existe mais.',
   'integrations.linkDetail': 'Detalhe do vínculo',
   'integrations.link': 'Vínculo',
   'integrations.notCreatedYet': 'ainda não criado',

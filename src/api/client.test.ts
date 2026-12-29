@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeFetch, ORG } from '../test-utils';
-import { ApiClient, ProblemError, buildUrl } from './client';
+import { ApiClient, ProblemError, buildUrl, nextCursor } from './client';
 
 const session = { organisationId: ORG, executor: 'alice' };
 
@@ -11,7 +11,39 @@ describe('buildUrl', () => {
   });
 });
 
+describe('nextCursor', () => {
+  it('takes only the cursor of the next part, from a whole address or from a path', () => {
+    expect(nextCursor('</it-asset-registry/v1/retrieve?limit=2&cursor=abc_-1>; rel="next"')).toBe('abc_-1');
+    expect(nextCursor('<https://elsewhere.example/x?cursor=a%3D>; rel=next')).toBe('a=');
+    expect(nextCursor('</x?cursor=first>; rel="first", </x?cursor=second>; rel="next"')).toBe('second');
+  });
+
+  it('is none without a header, without a next part and without a cursor', () => {
+    expect(nextCursor(null)).toBeUndefined();
+    expect(nextCursor('</x?cursor=a>; rel="prev"')).toBeUndefined();
+    expect(nextCursor('</x?limit=2>; rel="next"')).toBeUndefined();
+  });
+});
+
 describe('ApiClient', () => {
+  it('reads one part of a list with the filter, the size and the cursor, and says where the next one starts', async () => {
+    const { impl, calls } = fakeFetch((r) => (r.url.searchParams.has('cursor') ? { body: [3] } : { body: [1, 2], headers: { Link: '</x?cursor=c2>; rel="next"' } }));
+    const client = new ApiClient(() => session, '/api', impl);
+
+    await expect(client.getPage('/x', { status: 'NEW' })).resolves.toEqual({ items: [1, 2], more: true, next: 'c2' });
+    await expect(client.getPage('/x', { status: 'NEW' }, { limit: 2, cursor: 'c2' })).resolves.toEqual({ items: [3], more: false, next: undefined });
+    expect(calls.map((c) => c.url.search)).toEqual(['?status=NEW', '?status=NEW&limit=2&cursor=c2']);
+  });
+
+  it('asks for one more than it gives of a list with a ceiling, to know that there is more', async () => {
+    const { impl, calls } = fakeFetch(() => ({ body: [1, 2, 3] }));
+    const client = new ApiClient(() => session, '/api', impl);
+
+    await expect(client.getFirst('/x', { kind: undefined }, 2)).resolves.toEqual({ items: [1, 2], more: true });
+    await expect(client.getFirst('/x', {}, 3)).resolves.toEqual({ items: [1, 2, 3], more: false });
+    expect(calls.map((c) => c.url.search)).toEqual(['?limit=3', '?limit=4']);
+  });
+
   it('sends the tenant and executor headers, and a bearer token when the session has one', async () => {
     const { impl, calls } = fakeFetch(() => ({ body: [] }));
     await new ApiClient(() => ({ ...session, accessToken: 'tok' }), '/api', impl).get('/it-asset-registry/v1/retrieve', { status: 'READY' });

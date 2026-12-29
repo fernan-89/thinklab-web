@@ -4,7 +4,9 @@ import { ARTICLE_ACTIONS, knowledgeApi, type ArticleAction, type ArticleInput } 
 import { ARTICLE_STATUSES, ARTICLE_VISIBILITIES, type Article, type ArticleStatus, type ArticleVisibility, type AuditEntry } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 import { isId, parseIds } from './Incidents';
 import { useI18n } from '../i18n';
 
@@ -32,11 +34,11 @@ export function KnowledgePage() {
   const [creating, setCreating] = useState(false);
 
   const text = q.trim();
-  const list = useAsync(
-    () => knowledge.list({
+  const list = useList(
+    (part) => knowledge.list({
       q: text || undefined, status: status || undefined, visibility: visibility || undefined, keyword: keyword.trim() || undefined,
       problemId: isId(problem.trim()) ? problem.trim() : undefined,
-    }),
+    }, part),
     [text, status, visibility, keyword, problem],
   );
 
@@ -65,7 +67,7 @@ export function KnowledgePage() {
         </select>
         <input type="search" aria-label={t('kb.keyword')} placeholder={t('kb.keyword')} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
         <input type="search" aria-label={t('kb.aboutProblem')} placeholder={t('kb.aboutProblemId')} value={problem} onChange={(e) => setProblem(e.target.value)} />
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
@@ -88,6 +90,7 @@ export function KnowledgePage() {
         )}
         {selectedId && <ArticleDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} onOpen={setSelectedId} />}
       </div>
+      <LoadMore list={list} />
     </section>
   );
 }

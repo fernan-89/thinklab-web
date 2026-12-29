@@ -117,6 +117,7 @@ describe('procurement in Portuguese', () => {
     const path = url.pathname;
     if (path.endsWith('/audit-log/retrieve')) return { body: AUDIT };
     if (method === 'GET' && path.endsWith('/band/retrieve')) return { body: [band] };
+    if (path.endsWith('/summary/retrieve')) return { body: { total: 1, byStatus: { DRAFT: 1 }, late: 0 } };
     if (path.endsWith('/receipt/retrieve')) return { body: [] };
     if (method === 'GET' && path.split('/').length === 5 && path.endsWith('/retrieve')) return { body: [order] };
     if (method === 'GET' && path.endsWith('/retrieve')) return { body: order };

@@ -3,7 +3,9 @@ import { alertingApi, backupApi, capacityApi, cloudInventoryApi, procurementApi,
 import { ALERT_CLASSES, ALERT_COMPONENTS, ALERT_STATUSES, DEFAULT_CLASS, RULE_SOURCES, SEVERITIES, classLabel, componentLabel, type Alert, type AlertClass, type AlertComponent, type AlertRule, type AlertStatus, type Evaluation, type MaintenanceWindow, type RuleSource, type Severity } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 import { useI18n } from '../i18n';
 
 function toError(failure: unknown): Error {
@@ -31,7 +33,7 @@ export function AlertsPage() {
   const [busy, setBusy] = useState(false);
 
   const rules = useAsync(() => alerting.rules(), []);
-  const alerts = useAsync(() => alerting.alerts({ status: statusFilter || undefined, alertClass: classFilter || undefined, component: componentFilter || undefined }), [statusFilter, classFilter, componentFilter]);
+  const alerts = useList((part) => alerting.alerts({ status: statusFilter || undefined, alertClass: classFilter || undefined, component: componentFilter || undefined }, part), [statusFilter, classFilter, componentFilter]);
   const windows = useAsync(() => alerting.windows(), []);
 
   async function run(action: () => Promise<unknown>) {
@@ -140,7 +142,7 @@ export function AlertsPage() {
           <option value="">{t('alerts.anyComponent')}</option>
           {ALERT_COMPONENTS.map((c) => <option key={c.value} value={c.value}>{optionLabel(c.label)}</option>)}
         </select>
-        <span className="muted">{alerts.loading ? t('common.loading') : t('common.shown', { count: alerts.data?.length ?? 0 })}</span>
+        <Shown list={alerts} />
       </div>
       <ProblemBanner error={alerts.error} />
       {alerts.data?.length === 0 && !alerts.loading ? <Empty>{t('alerts.noAlerts')}</Empty> : (
@@ -165,6 +167,7 @@ export function AlertsPage() {
           </tbody>
         </table>
       )}
+      <LoadMore list={alerts} />
     </section>
   );
 }
@@ -178,8 +181,8 @@ function NewRuleForm({ onCreated, onCancel }: { onCreated: () => void; onCancel:
     if (source === 'PATCH') return patchApi(api).list({});
     if (source === 'CAPACITY') return capacityApi(api).list({});
     if (source === 'DR') return drApi(api).list({});
-    if (source === 'CLOUD_INVENTORY') return cloudInventoryApi(api).list({});
-    if (source === 'PROCUREMENT') return procurementApi(api).list({ status: 'ORDERED' }).then((orders) => orders.map((order) => ({ id: order.id, name: order.reference })));
+    if (source === 'CLOUD_INVENTORY') return cloudInventoryApi(api).list({}).then((resources) => resources.items);
+    if (source === 'PROCUREMENT') return procurementApi(api).list({ status: 'ORDERED' }).then((orders) => orders.items.map((order) => ({ id: order.id, name: order.reference })));
     if (source === 'LICENSE') return licenseApi(api).list({}).then((licenses) => licenses.map((license) => ({ id: license.id, name: license.product })));
     if (source === 'VENDOR') return vendorApi(api).agreements({}).then((agreements) => agreements.map((agreement) => ({ id: agreement.id, name: agreement.reference })));
     return healthApi(api).list({});

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import type { Page } from '../api/client';
 import { capacityApi } from '../api/services';
 import {
   CAPACITY_FORECASTS, CAPACITY_LEVELS, CAPACITY_METRICS, POLICY_STATUSES,
@@ -6,6 +7,7 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
@@ -170,7 +172,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
   const { t, locale, status: statusLabel } = useI18n();
   const { api } = useSession();
   const capacity = capacityApi(api);
-  const detail = useAsync<{ policy: CapacityPolicy; samples: CapacitySample[]; trail: AuditEntry[] }>(async () => {
+  const detail = useAsync<{ policy: CapacityPolicy; samples: Page<CapacitySample>; trail: AuditEntry[] }>(async () => {
     const [policy, samples, trail] = await Promise.all([capacity.retrieve(id), capacity.samples({ policyId: id }), capacity.auditLog(id)]);
     return { policy, samples, trail };
   }, [id]);
@@ -215,11 +217,11 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
               : <button type="button" disabled={busy} onClick={() => void run(() => capacity.control(id, 'resume'))}>{t('ops.resume')}</button>}
           </div>
           <h3>{t('capacity.recentSamples')}</h3>
-          {detail.data?.samples.length === 0 ? <Empty>{t('capacity.noSamples')}</Empty> : (
+          {detail.data?.samples.items.length === 0 ? <Empty>{t('capacity.noSamples')}</Empty> : (
             <table aria-label={t('capacity.recentSamples')}>
               <thead><tr><th>{t('capacity.taken')}</th><th>{t('capacity.value')}</th><th>{t('ops.by')}</th></tr></thead>
               <tbody>
-                {detail.data?.samples.map((entry) => (
+                {detail.data?.samples.items.map((entry) => (
                   <tr key={entry.id}>
                     <td>{new Date(entry.measuredAt).toLocaleString(locale)}</td>
                     <td>{entry.value}</td>
@@ -229,6 +231,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
               </tbody>
             </table>
           )}
+          <AndMore page={detail.data?.samples} />
           <h3>{t('itsm.history')}</h3>
           <ol className="audit">
             {detail.data?.trail.map((entry) => (

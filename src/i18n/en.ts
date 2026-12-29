@@ -65,6 +65,9 @@ export const en = {
 
   'common.loading': 'Loading...',
   'common.shown': '{count} shown',
+  'common.newestAndMore': '{count} most recent, there are more',
+  'common.shownAndMore': '{count} shown, there are more',
+  'common.loadMore': 'Load more',
   'common.close': 'Close',
   'common.cancel': 'Cancel',
   'common.choose': 'Choose...',
@@ -326,7 +329,6 @@ export const en = {
   'integrations.linkItemToTicket': 'Link an item to a ticket',
   'integrations.itemId': 'Item id',
   'integrations.sentWarning': 'The title and description of the item are sent to the provider: keep personal data out of them.',
-  'integrations.linkGone': 'That link is no longer there.',
   'integrations.linkDetail': 'Link detail',
   'integrations.link': 'Link',
   'integrations.notCreatedYet': 'not created yet',

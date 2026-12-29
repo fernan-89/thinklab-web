@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import type { Page } from '../api/client';
 import { patchApi } from '../api/services';
 import {
   FINDING_STATUSES, PATCH_COMPLIANCES, POLICY_STATUSES, WAIVER_REASONS, type FindingStatus, type PatchCompliance, type PatchFinding, type PatchPolicy,
@@ -6,6 +7,7 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
@@ -134,7 +136,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
   const { api } = useSession();
   const patches = patchApi(api);
   const [statusFilter, setStatusFilter] = useState<FindingStatus | ''>('');
-  const detail = useAsync<{ policy: PatchPolicy; findings: PatchFinding[]; trail: AuditEntry[] }>(async () => {
+  const detail = useAsync<{ policy: PatchPolicy; findings: Page<PatchFinding>; trail: AuditEntry[] }>(async () => {
     const [policy, findings, trail] = await Promise.all([patches.retrieve(id), patches.findings({ policyId: id, status: statusFilter || undefined }), patches.auditLog(id)]);
     return { policy, findings, trail };
   }, [id, statusFilter]);
@@ -187,11 +189,11 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
               {FINDING_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
             </select>
           </div>
-          {detail.data?.findings.length === 0 ? <Empty>{t('patches.noPatches')}</Empty> : (
+          {detail.data?.findings.items.length === 0 ? <Empty>{t('patches.noPatches')}</Empty> : (
             <table aria-label={t('nav.patches')}>
               <thead><tr><th>{t('patches.patch')}</th><th>{t('patches.severity')}</th><th>{t('patches.due')}</th><th>{t('common.status')}</th><th /></tr></thead>
               <tbody>
-                {detail.data?.findings.map((finding) => (
+                {detail.data?.findings.items.map((finding) => (
                   <tr key={finding.id}>
                     <td><code>{finding.patchRef}</code></td>
                     <td><StatusBadge status={finding.severity} /></td>
@@ -209,6 +211,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
               </tbody>
             </table>
           )}
+          <AndMore page={detail.data?.findings} />
           {waiving && (
             <form className="card form" aria-label={t('patches.waivePatch')} onSubmit={(event) => {
               event.preventDefault();

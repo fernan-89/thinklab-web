@@ -6,7 +6,9 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
 
@@ -28,19 +30,20 @@ export function ProcurementPage() {
   const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
-  const everything = useAsync(() => orders.list({}), []);
-  const list = useAsync(
+  const summary = useAsync(() => orders.summary(), []);
+  const list = useList(
     () => orders.list({ status: statusFilter || undefined, currency: currencyFilter || undefined, fulfilment: fulfilmentFilter || undefined, late: lateOnly }),
     [statusFilter, currencyFilter, fulfilmentFilter, lateOnly],
   );
-  const reloadAll = () => { list.reload(); everything.reload(); };
-  const all = everything.data;
+  const reloadAll = () => { list.reload(); summary.reload(); };
+  const counted = summary.data;
+  const inStatus = (status: OrderStatus) => counted && (counted.byStatus[status] ?? 0);
   const tiles: [string, number | undefined][] = [
-    ['Late', all?.filter((order) => order.late).length],
-    [t('procurement.waiting'), all?.filter((order) => order.status === 'PENDING_APPROVAL').length],
-    [t('procurement.approvedNotPlaced'), all?.filter((order) => order.status === 'APPROVED').length],
-    [t('procurement.placed'), all?.filter((order) => order.status === 'ORDERED').length],
-    [t('procurement.total'), all?.length],
+    ['Late', counted?.late],
+    [t('procurement.waiting'), inStatus('PENDING_APPROVAL')],
+    [t('procurement.approvedNotPlaced'), inStatus('APPROVED')],
+    [t('procurement.placed'), inStatus('ORDERED')],
+    [t('procurement.total'), counted?.total],
   ];
 
   return (
@@ -55,7 +58,7 @@ export function ProcurementPage() {
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
-      <ProblemBanner error={everything.error} />
+      <ProblemBanner error={summary.error} />
       <ApprovalBands />
       {creating && <NewOrderForm onCancel={() => setCreating(false)} onCreated={(order) => { setCreating(false); setSelectedId(order.id); reloadAll(); }} />}
       <div className="filters">
@@ -72,7 +75,7 @@ export function ProcurementPage() {
           {ORDER_FULFILMENTS.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <label className="inline"><input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} /> {t('procurement.lateOnly')}</label>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">

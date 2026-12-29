@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import type { Page } from '../api/client';
 import { cloudCostApi, vendorApi } from '../api/services';
 import {
   CLOUD_PROVIDERS, COST_CURRENCIES, COST_LEVELS, POLICY_STATUSES,
@@ -6,6 +7,7 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useI18n } from '../i18n';
 
@@ -160,7 +162,7 @@ function AccountDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
   const { t, locale } = useI18n();
   const { api } = useSession();
   const accounts = cloudCostApi(api);
-  const detail = useAsync<{ account: CloudAccount; reports: CostReport[]; trail: AuditEntry[] }>(async () => {
+  const detail = useAsync<{ account: CloudAccount; reports: Page<CostReport>; trail: AuditEntry[] }>(async () => {
     const [account, reports, trail] = await Promise.all([accounts.retrieve(id), accounts.reports({ accountId: id }), accounts.auditLog(id)]);
     return { account, reports, trail };
   }, [id]);
@@ -205,11 +207,11 @@ function AccountDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           </div>
           <h3>{t('cloudcosts.recentDays')}</h3>
           <p className="muted small">{t('cloudcosts.correction')}</p>
-          {detail.data?.reports.length === 0 ? <Empty>{t('cloudcosts.noCosts')}</Empty> : (
+          {detail.data?.reports.items.length === 0 ? <Empty>{t('cloudcosts.noCosts')}</Empty> : (
             <table aria-label={t('cloudcosts.recentDays')}>
               <thead><tr><th>{t('cloudcosts.day')}</th><th>{t('cloudcosts.cost')}</th><th>{t('ops.by')}</th></tr></thead>
               <tbody>
-                {detail.data?.reports.map((entry) => (
+                {detail.data?.reports.items.map((entry) => (
                   <tr key={entry.id}>
                     <td>{entry.day}</td>
                     <td>{money(entry.amount, account.currency)}</td>
@@ -219,6 +221,7 @@ function AccountDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
               </tbody>
             </table>
           )}
+          <AndMore page={detail.data?.reports} />
           <h3>{t('itsm.history')}</h3>
           <ol className="audit">
             {detail.data?.trail.map((entry) => (

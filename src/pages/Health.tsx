@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import type { Page } from '../api/client';
 import { healthApi } from '../api/services';
 import { CHECK_STATUSES, CHECK_TYPES, HEALTHS, type AuditEntry, type CheckStatus, type CheckType, type Health, type HealthCheck, type ProbeResult } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useI18n } from '../i18n';
 
@@ -133,7 +135,7 @@ function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const { t, locale } = useI18n();
   const { api } = useSession();
   const health = healthApi(api);
-  const detail = useAsync<{ check: HealthCheck; results: ProbeResult[]; trail: AuditEntry[] }>(async () => {
+  const detail = useAsync<{ check: HealthCheck; results: Page<ProbeResult>; trail: AuditEntry[] }>(async () => {
     const [check, results, trail] = await Promise.all([health.retrieve(id), health.results(id), health.auditLog(id)]);
     return { check, results, trail };
   }, [id]);
@@ -180,11 +182,11 @@ function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
               : <button type="button" disabled={busy} onClick={() => void run(() => health.control(id, 'resume'))}>{t('ops.resume')}</button>}
           </div>
           <h3>{t('health.recentProbes')}</h3>
-          {detail.data?.results.length === 0 ? <Empty>{t('health.noProbes')}</Empty> : (
+          {detail.data?.results.items.length === 0 ? <Empty>{t('health.noProbes')}</Empty> : (
             <table aria-label={t('health.recentProbes')}>
               <thead><tr><th>{t('audit.col.when')}</th><th>{t('ops.result')}</th><th>{t('common.status')}</th><th>{t('health.latency')}</th></tr></thead>
               <tbody>
-                {detail.data?.results.map((result) => (
+                {detail.data?.results.items.map((result) => (
                   <tr key={result.at}>
                     <td>{new Date(result.at).toLocaleTimeString()}</td>
                     <td>{result.ok ? 'up' : <span className="field-error">{result.error}</span>}</td>
@@ -195,6 +197,7 @@ function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
               </tbody>
             </table>
           )}
+          <AndMore page={detail.data?.results} />
           <h3>{t('itsm.history')}</h3>
           <ol className="audit">
             {detail.data?.trail.map((entry) => (

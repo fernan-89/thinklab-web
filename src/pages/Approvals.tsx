@@ -3,7 +3,9 @@ import { approvalApi } from '../api/services';
 import { APPROVAL_STATUSES, type ApprovalPolicy, type ApprovalRequest, type ApprovalStage, type ApprovalStatus, type AuditEntry } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 import { useI18n, type Translate } from '../i18n';
 
 type Tab = 'inbox' | 'requests' | 'policies';
@@ -44,7 +46,7 @@ function InboxTab() {
   const { api, session } = useSession();
   const approvals = approvalApi(api);
   const me = session?.executor ?? '';
-  const inbox = useAsync(() => (isUserId(me) ? approvals.inbox(me) : Promise.resolve([])), [me]);
+  const inbox = useList((part) => (isUserId(me) ? approvals.inbox(me, part) : Promise.resolve({ items: [], more: false })), [me]);
   const [failure, setFailure] = useState<Error>();
 
   if (!isUserId(me)) {
@@ -67,6 +69,8 @@ function InboxTab() {
       <ul className="cards">
         {inbox.data?.map((request) => <InboxCard key={request.id} request={request} onDecide={decide} />)}
       </ul>
+      {inbox.more && <Shown list={inbox} newestFirst={false} />}
+      <LoadMore list={inbox} />
     </>
   );
 }
@@ -122,7 +126,7 @@ function RequestsTab() {
   const approvals = approvalApi(api);
   const [status, setStatus] = useState<ApprovalStatus | ''>('');
   const [selectedId, setSelectedId] = useState<string>();
-  const list = useAsync(() => approvals.requests(status || undefined), [status]);
+  const list = useList((part) => approvals.requests(status || undefined, part), [status]);
   return (
     <>
       <div className="filters">
@@ -130,7 +134,7 @@ function RequestsTab() {
           <option value="">{t('common.allStatuses')}</option>
           {APPROVAL_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
@@ -151,6 +155,7 @@ function RequestsTab() {
         )}
         {selectedId && list.data && <RequestDetail key={selectedId} request={list.data.find((r) => r.id === selectedId)} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
+      <LoadMore list={list} />
     </>
   );
 }
