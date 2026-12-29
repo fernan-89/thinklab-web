@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { Session } from '../api/client';
 import { authApi, ssoLoginUrl } from '../api/services';
+import { homeOf } from '../auth/access';
 import { subjectOf } from '../auth/jwt';
 import { useSession } from '../auth/session';
 import { ProblemBanner } from '../components/Feedback';
@@ -30,6 +32,10 @@ export function LoginPage() {
     event.preventDefault();
     setError(undefined);
     const organisation = organisationId.trim();
+    const enter = (session: Session) => {
+      signIn(session);
+      navigate(homeOf(session));
+    };
     try {
       if (mode === 'sso') {
         // A full-page navigation: the browser goes to the organisation's identity provider and comes back through the gateway.
@@ -37,14 +43,13 @@ export function LoginPage() {
         return;
       }
       if (mode === 'local') {
-        signIn({ organisationId: organisation, executor: executor.trim() });
+        enter({ organisationId: organisation, executor: executor.trim() });
       } else {
         setBusy(true);
         const tokens = await authApi(api).signIn(organisation, email.trim(), password);
         // The executor is the token's opaque subject, not the email: the email is personal data and must not travel into audit entries.
-        signIn({ organisationId: organisation, executor: subjectOf(tokens.accessToken) ?? 'user', displayName: email.trim(), accessToken: tokens.accessToken });
+        enter({ organisationId: organisation, executor: subjectOf(tokens.accessToken) ?? 'user', displayName: email.trim(), accessToken: tokens.accessToken });
       }
-      navigate('/assets');
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(String(failure)));
     } finally {

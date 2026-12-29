@@ -172,6 +172,7 @@ dl.inline > div { display: flex; gap: 0.4rem; }
 .banner ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
 .banner-error { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-text); }
 .banner-ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); border-color: var(--ok); }
+.banner-warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); border-color: var(--warn); }
 .banner .code { margin-left: 0.5rem; }
 .empty { color: var(--muted); padding: 1rem 0; }
 .field-error { color: var(--danger-text); margin: 0.2rem 0 0; font-size: 0.85rem; }
@@ -356,3 +357,10 @@ main h2:not(:is(.card, .detail, .form, aside, form) h2)::before { content: count
 main h2:not(:is(.card, .detail, .form, aside, form) h2)::after {
   content: ''; position: absolute; right: 12px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--nub);
 }
+
+/* What is broken: one line for each promise, its name, the reason and when it last changed; on a phone the three go one under the other. */
+.promise-count { color: var(--danger-text); }
+.promises { list-style: none; margin: 0 0 0.5rem; padding: 0; }
+.promises li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) max-content; gap: 0.15rem 1rem; align-items: baseline; padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); }
+.promises li > * { overflow-wrap: anywhere; }
+@media (max-width: 700px) { .promises li { grid-template-columns: minmax(0, 1fr); padding: 0.6rem 0.25rem; } }

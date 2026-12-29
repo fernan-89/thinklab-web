@@ -82,7 +82,8 @@ describe('SsoCompletePage', () => {
     renderWithSession(
       <Routes>
         <Route path="/sso/complete" element={<SsoCompletePage />} />
-        <Route path="/assets" element={<p>assets page</p>} />
+        <Route path="/promises" element={<p>first page</p>} />
+        <Route path="/requests" element={<p>requests page</p>} />
         <Route path="/login" element={<LoginPage />} />
       </Routes>,
       impl, null, '/sso/complete',
@@ -90,10 +91,10 @@ describe('SsoCompletePage', () => {
     return calls;
   }
 
-  it('trades the cookie for an access token once, keeps it in memory only, and moves on to the assets', async () => {
+  it('trades the cookie for an access token once, keeps it in memory only, and moves on to the first page', async () => {
     const calls = renderComplete(refreshOk());
 
-    expect(await screen.findByText('assets page')).toBeInTheDocument();
+    expect(await screen.findByText('first page')).toBeInTheDocument();
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe('POST');
     expect(calls[0].headers.get('X-Requested-With')).toBe('thinklab-web');
@@ -101,6 +102,12 @@ describe('SsoCompletePage', () => {
     expect(stored).toMatchObject({ organisationId: ORG, executor: 'user-42', sso: true });
     expect(stored.accessToken).toBeUndefined();
     expect(JSON.stringify(stored)).not.toContain('refresh');
+  });
+
+  it('takes someone who only opens requests to them', async () => {
+    renderComplete(refreshOk(accessToken({ role: 'REQUESTER' })));
+
+    expect(await screen.findByText('requests page')).toBeInTheDocument();
   });
 
   it('goes back to the login page with an error code when the cookie is refused', async () => {

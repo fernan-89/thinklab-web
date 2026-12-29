@@ -25,7 +25,7 @@ describe('LoginPage', () => {
     renderWithSession(
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/assets" element={<p>assets page</p>} />
+        <Route path="/promises" element={<p>first page</p>} />
       </Routes>,
       impl, null, '/login',
     );
@@ -45,7 +45,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText(/Your name/), 'alice');
     await user.click(submit);
 
-    expect(await screen.findByText('assets page')).toBeInTheDocument();
+    expect(await screen.findByText('first page')).toBeInTheDocument();
     expect(JSON.parse(sessionStorage.getItem('thinklab.session')!)).toEqual({ organisationId: ORG, executor: 'alice' });
   });
 
@@ -59,7 +59,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Password'), 'secret');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(await screen.findByText('assets page')).toBeInTheDocument();
+    expect(await screen.findByText('first page')).toBeInTheDocument();
     expect(calls[0].body).toEqual({ organisationId: ORG, email: 'a@b.co', password: 'secret' });
     const stored = JSON.parse(sessionStorage.getItem('thinklab.session')!);
     expect(stored.accessToken).toBe(jwtWith({ sub: 'user-42' }));
@@ -80,7 +80,7 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('ERR-AUTH-00401');
-    expect(screen.queryByText('assets page')).not.toBeInTheDocument();
+    expect(screen.queryByText('first page')).not.toBeInTheDocument();
   });
 });
 

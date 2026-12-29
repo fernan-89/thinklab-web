@@ -14,14 +14,14 @@ describe('Layout', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 
-  it('shows all of it in Portuguese, with every one of the 25 links', () => {
+  it('shows all of it in Portuguese, with every one of the 26 links', () => {
     renderWithSession(
       <LanguageProvider initial="pt">
         <Layout />
       </LanguageProvider>,
       fakeFetch(() => undefined).impl,
     );
-    expect(screen.getByRole('navigation', { name: 'Principal' }).querySelectorAll('a')).toHaveLength(25);
+    expect(screen.getByRole('navigation', { name: 'Principal' }).querySelectorAll('a')).toHaveLength(26);
     expect(screen.getByRole('link', { name: 'Ativos' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Inventário de nuvem' })).toBeInTheDocument();
     expect(screen.getByText('Plataforma')).toBeInTheDocument();
