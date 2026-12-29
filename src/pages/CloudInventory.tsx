@@ -7,6 +7,7 @@ import {
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { useAsync } from '../useAsync';
+import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
 
 const when = (value: string | undefined, locale: string) => (value ? new Date(value).toLocaleString(locale) : undefined);
@@ -19,7 +20,7 @@ export function CloudInventoryPage() {
   const [kindFilter, setKindFilter] = useState<ResourceKind | ''>('');
   const [stateFilter, setStateFilter] = useState<ResourceState | ''>('');
   const [presenceFilter, setPresenceFilter] = useState<ResourcePresence | ''>('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
 
   const summary = useAsync(() => inventory.summary(), []);
   const list = useAsync(

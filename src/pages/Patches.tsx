@@ -7,6 +7,7 @@ import {
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { useAsync } from '../useAsync';
+import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
 
 function toError(failure: unknown): Error {
@@ -22,7 +23,7 @@ export function PatchesPage() {
   const patches = patchApi(api);
   const [complianceFilter, setComplianceFilter] = useState<PatchCompliance | ''>('');
   const [statusFilter, setStatusFilter] = useState<PolicyStatus | ''>('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const everything = useAsync(() => patches.list({}), []);
