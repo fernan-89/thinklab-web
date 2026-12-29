@@ -7,6 +7,7 @@ import {
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { useAsync } from '../useAsync';
+import { useSelectedItem } from '../useSelectedItem';
 import { useI18n, type Translate } from '../i18n';
 
 function toError(failure: unknown): Error {
@@ -28,7 +29,7 @@ export function VendorsPage() {
   const [standingFilter, setStandingFilter] = useState<AgreementStanding | ''>('');
   const [kindFilter, setKindFilter] = useState<AgreementKind | ''>('');
   const [vendorFilter, setVendorFilter] = useState('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creatingVendor, setCreatingVendor] = useState(false);
   const [creatingAgreement, setCreatingAgreement] = useState(false);
   const [actionError, setActionError] = useState<Error>();

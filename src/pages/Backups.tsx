@@ -4,6 +4,7 @@ import { POLICY_STATUSES, PROTECTIONS, type AuditEntry, type BackupPolicy, type 
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { useAsync } from '../useAsync';
+import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
 
 function toError(failure: unknown): Error {
@@ -19,7 +20,7 @@ export function BackupsPage() {
   const backups = backupApi(api);
   const [protectionFilter, setProtectionFilter] = useState<Protection | ''>('');
   const [statusFilter, setStatusFilter] = useState<PolicyStatus | ''>('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const everything = useAsync(() => backups.list({}), []);

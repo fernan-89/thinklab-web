@@ -8,6 +8,7 @@ import {
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { useAsync } from '../useAsync';
+import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
 
 function toError(failure: unknown): Error {
@@ -32,7 +33,7 @@ export function RecoveryPage() {
   const dr = drApi(api);
   const [readinessFilter, setReadinessFilter] = useState<Readiness | ''>('');
   const [statusFilter, setStatusFilter] = useState<PolicyStatus | ''>('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const everything = useAsync(() => dr.list({}), []);

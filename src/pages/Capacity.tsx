@@ -7,6 +7,7 @@ import {
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { useAsync } from '../useAsync';
+import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/en';
 
@@ -40,7 +41,7 @@ export function CapacityPage() {
   const [forecastFilter, setForecastFilter] = useState<CapacityForecast | ''>('');
   const [metricFilter, setMetricFilter] = useState<CapacityMetric | ''>('');
   const [statusFilter, setStatusFilter] = useState<PolicyStatus | ''>('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const everything = useAsync(() => capacity.list({}), []);

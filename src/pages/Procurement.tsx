@@ -7,6 +7,7 @@ import {
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { useAsync } from '../useAsync';
+import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
 
 function toError(failure: unknown): Error {
@@ -24,7 +25,7 @@ export function ProcurementPage() {
   const [currencyFilter, setCurrencyFilter] = useState<CostCurrency | ''>('');
   const [fulfilmentFilter, setFulfilmentFilter] = useState<OrderFulfilment | ''>('');
   const [lateOnly, setLateOnly] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const everything = useAsync(() => orders.list({}), []);
