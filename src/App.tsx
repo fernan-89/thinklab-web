@@ -1,9 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { homeOf, onlyRequests } from './auth/access';
+import { hasAccessKeys, homeOf, onlyRequests } from './auth/access';
 import { useSession } from './auth/session';
 import { Layout } from './components/Layout';
 import { Rail } from './components/Rail';
 import { useT } from './i18n';
+import { AccessKeysPage } from './pages/AccessKeys';
 import { AssetsPage } from './pages/Assets';
 import { ApprovalsPage } from './pages/Approvals';
 import { DiscoveryPage } from './pages/Discovery';
@@ -69,6 +70,7 @@ export function App() {
           <Route path="/audit" element={<AuditPage />} />
           <Route path="/plan" element={<PlanPage />} />
           <Route path="/quick-install" element={<QuickInstallPage />} />
+          <Route path="/access-keys" element={hasAccessKeys(session) ? <AccessKeysPage /> : <Navigate to="/" replace />} />
           <Route path="/stock" element={<StockPage />} />
         </Route>
         <Route path="*" element={<Navigate to={session ? homeOf(session) : '/login'} replace />} />

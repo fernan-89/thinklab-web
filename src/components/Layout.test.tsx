@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LanguageProvider } from '../i18n';
-import { fakeFetch, renderWithSession } from '../test-utils';
+import { fakeFetch, jwtWith, ORG, renderWithSession } from '../test-utils';
 import { Layout } from './Layout';
 
 describe('Layout', () => {
@@ -27,5 +27,15 @@ describe('Layout', () => {
     expect(screen.getByText('Plataforma')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sair' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Assets' })).not.toBeInTheDocument();
+  });
+
+  it('offers the keys of AI assistants to whoever can have one', () => {
+    const as = (role: string) => {
+      const { unmount } = renderWithSession(<Layout />, fakeFetch(() => undefined).impl, { organisationId: ORG, executor: 'u1', accessToken: jwtWith({ sub: 'u1', tid: ORG, role }) });
+      const offered = screen.queryByRole('link', { name: 'AI assistants' }) !== null;
+      unmount();
+      return offered;
+    };
+    expect(['ADMIN', 'OPERATOR', 'VIEWER', 'REQUESTER'].map(as)).toEqual([true, true, false, false]);
   });
 });

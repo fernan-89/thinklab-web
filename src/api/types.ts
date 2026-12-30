@@ -1365,3 +1365,25 @@ export interface RegistryPromise {
 
 /** Codes that warn about something that has not happened yet. */
 export const NOTICE_CODES: string[] = ['AGREEMENT_EXPIRING'];
+
+// ---- access keys (party-authentication ADR-025)
+
+export type AccessKeyStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+
+/** A key that lets a program read the platform as the person who made it, for 90 days. */
+export interface AccessKey {
+  id: string;
+  name: string;
+  status: AccessKeyStatus;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** What creating a key answers: the only time the key itself is there. */
+export interface CreatedAccessKey {
+  id: string;
+  name: string;
+  accessKey: string;
+  createdAt: string;
+  expiresAt: string;
+}
