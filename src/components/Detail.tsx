@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Page } from '../api/client';
 import type { AuditEntry } from '../api/types';
+import { when } from '../format';
 import { useI18n } from '../i18n';
 import { ProblemBanner } from './Feedback';
 import { byId, ItemTable, type Column } from './ItemTable';
@@ -73,16 +74,20 @@ export function DetailTable<T extends { id: string }>({ title, page, columns, em
 }
 
 /** Who did what to an item, and when. */
-export function AuditTrail({ entries }: { entries: readonly AuditEntry[] | undefined }) {
+export function AuditTrail<T extends Pick<AuditEntry, 'occurredAt' | 'action' | 'executor' | 'detail'>>({ entries, title, more }: {
+  entries: readonly T[] | undefined; title?: string;
+  /** What else an entry says, right after who did it. */
+  more?: (entry: T) => ReactNode;
+}) {
   const { t, locale } = useI18n();
   return (
     <>
-      <h3>{t('itsm.history')}</h3>
+      <h3>{title ?? t('itsm.history')}</h3>
       <ol className="audit">
-        {entries?.map((entry) => (
-          <li key={`${entry.occurredAt}-${entry.action}`}>
-            <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
-            <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
+        {entries?.map((entry, index) => (
+          <li key={`${entry.occurredAt}-${entry.action}-${index}`}>
+            <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}{more?.(entry)}
+            <div className="muted small">{when(entry.occurredAt, locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
           </li>
         ))}
       </ol>

@@ -8,6 +8,7 @@ import type { DetailProps } from './Detail';
 import { ProblemBanner } from './Feedback';
 import type { CreateProps } from './Form';
 import { byId, ItemTable, type Column } from './ItemTable';
+import { SelectFilter } from './SelectFilter';
 import { Shown } from './Shown';
 
 /** One number of the summary: its name, and undefined while it is not known. */
@@ -19,18 +20,6 @@ export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
     <div className="tiles" aria-label={t('ops.summary')}>
       {tiles.map(([label, value]) => <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>)}
     </div>
-  );
-}
-
-/** A list that narrows another one. Its first option, with the text of `any`, narrows nothing. */
-export function SelectFilter<T extends string>({ label, any, options, text = String, value, onChange }: {
-  label: string; any: string; options: readonly T[]; text?: (value: T) => string; value: T | undefined; onChange: (value: T | undefined) => void;
-}) {
-  return (
-    <select aria-label={label} value={value ?? ''} onChange={(event) => onChange((event.target.value || undefined) as T | undefined)}>
-      <option value="">{any}</option>
-      {options.map((option) => <option key={option} value={option}>{text(option)}</option>)}
-    </select>
   );
 }
 
