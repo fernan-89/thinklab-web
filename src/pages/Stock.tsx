@@ -1,20 +1,25 @@
 import { useState, type FormEvent } from 'react';
 import type { Part } from '../api/client';
 import { stockApi, type StockMovement } from '../api/services';
-import type { StockEntry, StockItem, StockStatus } from '../api/types';
+import { STOCK_STATUSES, type StockEntry, type StockItem, type StockStatus } from '../api/types';
 import { useSession } from '../auth/session';
-import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AuditTrail, DetailPanel, type DetailProps } from '../components/Detail';
+import { ProblemBanner, StatusBadge } from '../components/Feedback';
+import { filled, FormCard, TextField, type CreateProps } from '../components/Form';
+import { byId, ItemTable } from '../components/ItemTable';
+import { SelectFilter } from '../components/SelectFilter';
 import { LoadMore, Shown } from '../components/Shown';
+import { useI18n } from '../i18n';
+import { useAction } from '../useAction';
 import { useAsync } from '../useAsync';
 import { everyPart, useList } from '../useList';
-import { useI18n } from '../i18n';
 import { useSelectedItem } from '../useSelectedItem';
 
 export function StockPage() {
   const { t, status: statusLabel } = useI18n();
   const { api } = useSession();
   const stock = stockApi(api);
-  const [status, setStatus] = useState<StockStatus | ''>('');
+  const [status, setStatus] = useState<StockStatus>();
   const [onlyLow, setOnlyLow] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useSelectedItem();
@@ -24,7 +29,7 @@ export function StockPage() {
   const searching = needle !== '';
   // The search is made here, so it needs the whole list and not the part on the screen.
   const list = useList((part) => {
-    const load = (which: Part) => (onlyLow ? stock.lowStock(which) : stock.list(status || undefined, which));
+    const load = (which: Part) => (onlyLow ? stock.lowStock(which) : stock.list(status, which));
     return searching ? everyPart(load) : load(part);
   }, [status, onlyLow, searching]);
   const rows = (list.data ?? []).filter((item) => !needle || item.sku.toLowerCase().includes(needle) || item.name.toLowerCase().includes(needle));
@@ -48,11 +53,7 @@ export function StockPage() {
       )}
       <div className="filters">
         <input type="search" aria-label={t('stock.searchLabel')} placeholder={t('stock.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select aria-label={t('common.status')} value={status} disabled={onlyLow} onChange={(e) => setStatus(e.target.value as StockStatus | '')}>
-          <option value="">{t('common.allStatuses')}</option>
-          <option value="ACTIVE">{statusLabel('ACTIVE')}</option>
-          <option value="DISCONTINUED">{statusLabel('DISCONTINUED')}</option>
-        </select>
+        <SelectFilter label={t('common.status')} any={t('common.allStatuses')} options={STOCK_STATUSES} text={statusLabel} value={status} onChange={setStatus} disabled={onlyLow} />
         <label className="check">
           <input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> {t('stock.onlyLow')}
         </label>
@@ -62,29 +63,13 @@ export function StockPage() {
       <ProblemBanner error={list.error} />
 
       <div className="split">
-        {rows.length === 0 && !list.loading ? (
-          <Empty>{t('stock.empty')}</Empty>
-        ) : (
-          <table>
-            <thead>
-              <tr><th>SKU</th><th>{t('common.name')}</th><th>{t('stock.onHand')}</th><th>{t('stock.reorderAt')}</th><th>{t('common.status')}</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((item) => (
-                <tr key={item.id} className={item.id === selectedId ? 'selected' : undefined}>
-                  <td><button type="button" className="link" onClick={() => setSelectedId(item.id)}>{item.sku}</button></td>
-                  <td>{item.name}</td>
-                  <td>
-                    {item.onHand} {item.unit}
-                    {item.belowReorderLevel && item.status === 'ACTIVE' && <> <span className="badge badge-maintenance">{t('stock.low')}</span></>}
-                  </td>
-                  <td>{item.reorderLevel}</td>
-                  <td><StatusBadge status={item.status} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <ItemTable label={t('nav.stock')} items={list.data && rows} empty={t('stock.empty')} loading={list.loading} rowKey={byId} openId={selectedId} onOpen={setSelectedId} columns={[
+          { head: 'SKU', cell: (item) => item.sku },
+          { head: t('common.name'), cell: (item) => item.name },
+          { head: t('stock.onHand'), cell: (item) => <>{item.onHand} {item.unit}{item.belowReorderLevel && item.status === 'ACTIVE' && <> <span className="badge badge-maintenance">{t('stock.low')}</span></>}</> },
+          { head: t('stock.reorderAt'), cell: (item) => item.reorderLevel },
+          { head: t('common.status'), cell: (item) => <StatusBadge status={item.status} /> },
+        ]} />
         {selectedId && <StockDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
       <LoadMore list={list} />
@@ -92,11 +77,7 @@ export function StockPage() {
   );
 }
 
-function toError(failure: unknown): Error {
-  return failure instanceof Error ? failure : new Error(String(failure));
-}
-
-function NewStockItemForm({ onCreated, onCancel }: { onCreated: (item: StockItem) => void; onCancel: () => void }) {
+function NewStockItemForm({ onCreated, onCancel }: CreateProps<StockItem>) {
   const { t } = useI18n();
   const { api } = useSession();
   const [sku, setSku] = useState('');
@@ -104,47 +85,27 @@ function NewStockItemForm({ onCreated, onCancel }: { onCreated: (item: StockItem
   const [unit, setUnit] = useState('unit');
   const [reorderLevel, setReorderLevel] = useState('0');
   const [initialQuantity, setInitialQuantity] = useState('0');
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
 
   const isCount = (value: string) => /^\d+$/.test(value.trim());
-  const ready = sku.trim() !== '' && name.trim() !== '' && unit.trim() !== '' && isCount(reorderLevel) && isCount(initialQuantity);
+  const ready = filled(sku, name, unit) && isCount(reorderLevel) && isCount(initialQuantity);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      onCreated(await stockApi(api).create({
-        sku: sku.trim(), name: name.trim(), unit: unit.trim(), reorderLevel: Number(reorderLevel), initialQuantity: Number(initialQuantity),
-      }));
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => onCreated(await stockApi(api).create({
+    sku: sku.trim(), name: name.trim(), unit: unit.trim(), reorderLevel: Number(reorderLevel), initialQuantity: Number(initialQuantity),
+  }));
 
   return (
-    <form className="card form" aria-label={t('stock.newStockItem')} onSubmit={submit}>
-      <h2>{t('stock.newStockItem')}</h2>
-      <label>SKU<input value={sku} maxLength={64} onChange={(e) => setSku(e.target.value)} /></label>
-      <label>{t('common.name')}<input value={name} maxLength={160} onChange={(e) => setName(e.target.value)} /></label>
-      <label>{t('licences.unit')}<input value={unit} maxLength={20} onChange={(e) => setUnit(e.target.value)} /></label>
-      <label>{t('stock.reorderLevel')}<input inputMode="numeric" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} /></label>
-      <label>{t('stock.openingQuantity')}<input inputMode="numeric" value={initialQuantity} onChange={(e) => setInitialQuantity(e.target.value)} /></label>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('assetForm.registering') : t('stock.register')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    <FormCard label={t('stock.newStockItem')} submitLabel={t('stock.register')} busyLabel={t('assetForm.registering')} ready={ready} onSubmit={create} onCancel={onCancel}>
+      <TextField label="SKU" value={sku} onChange={setSku} maxLength={64} />
+      <TextField label={t('common.name')} value={name} onChange={setName} maxLength={160} />
+      <TextField label={t('licences.unit')} value={unit} onChange={setUnit} maxLength={20} />
+      <TextField label={t('stock.reorderLevel')} value={reorderLevel} onChange={setReorderLevel} inputMode="numeric" />
+      <TextField label={t('stock.openingQuantity')} value={initialQuantity} onChange={setInitialQuantity} inputMode="numeric" />
+    </FormCard>
   );
 }
 
-function StockDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale } = useI18n();
+function StockDetail({ id, onClose, onChanged }: DetailProps) {
+  const { t } = useI18n();
   const { api } = useSession();
   const stock = stockApi(api);
   const detail = useAsync<{ item: StockItem; history: StockEntry[] }>(
@@ -154,43 +115,27 @@ function StockDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
   const [kind, setKind] = useState<StockMovement>('receive');
   const [quantity, setQuantity] = useState('');
   const [reason, setReason] = useState('');
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
+  const { run, busy, error } = useAction(() => { detail.reload(); onChanged(); });
 
   const item = detail.data?.item;
   const amount = quantity.trim() === '' || !/^\d+$/.test(quantity.trim()) ? undefined : Number(quantity);
   const valid = amount !== undefined && (kind === 'adjust' ? reason.trim() !== '' : amount > 0);
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await action();
-      setQuantity('');
-      setReason('');
-      detail.reload();
-      onChanged();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const move = (movement: () => Promise<unknown>) => run(async () => {
+    await movement();
+    setQuantity('');
+    setReason('');
+  });
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!valid || amount === undefined) return;
     const note = reason.trim() || undefined;
-    void run(() => (kind === 'receive' ? stock.receive(id, amount, note) : kind === 'issue' ? stock.issue(id, amount, note) : stock.adjust(id, amount, reason.trim())));
+    void move(() => (kind === 'receive' ? stock.receive(id, amount, note) : kind === 'issue' ? stock.issue(id, amount, note) : stock.adjust(id, amount, reason.trim())));
   }
 
   return (
-    <aside className="detail" aria-label={t('stock.detail')}>
-      <div className="detail-head">
-        <h2>{item?.name ?? t('stock.one')}</h2>
-        <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
-      </div>
-      <ProblemBanner error={detail.error ?? actionError} />
+    <DetailPanel label={t('stock.detail')} title={item?.name ?? t('stock.one')} error={detail.error ?? error} onClose={onClose}>
       {item && (
         <>
           <dl>
@@ -200,37 +145,28 @@ function StockDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
             <dt>{t('common.status')}</dt><dd><StatusBadge status={item.status} /></dd>
           </dl>
           {item.status === 'ACTIVE' && (
-            <>
-              <form className="form" aria-label={t('stock.move')} onSubmit={submit}>
-                <label>
-                  {t('stock.movement')}
-                  <select value={kind} onChange={(e) => setKind(e.target.value as StockMovement)}>
-                    <option value="receive">{t('stock.receive')}</option>
-                    <option value="issue">{t('stock.issue')}</option>
-                    <option value="adjust">{t('stock.adjust')}</option>
-                  </select>
-                </label>
-                <label>{kind === 'adjust' ? t('stock.counted') : t('procurement.quantity')}<input inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
-                <label>{kind === 'adjust' ? t('stock.reasonRequired') : t('stock.reasonOptional')}<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label>
-                <div className="actions">
-                  <button type="submit" className="primary" disabled={!valid || busy}>{t('itsm.apply')}</button>
-                  <button type="button" disabled={busy} onClick={() => void run(() => stock.discontinue(id))}>{t('stock.discontinue')}</button>
-                </div>
-              </form>
-            </>
+            <form className="form" aria-label={t('stock.move')} onSubmit={submit}>
+              <label>
+                {t('stock.movement')}
+                <select value={kind} onChange={(e) => setKind(e.target.value as StockMovement)}>
+                  <option value="receive">{t('stock.receive')}</option>
+                  <option value="issue">{t('stock.issue')}</option>
+                  <option value="adjust">{t('stock.adjust')}</option>
+                </select>
+              </label>
+              <TextField label={kind === 'adjust' ? t('stock.counted') : t('procurement.quantity')} value={quantity} onChange={setQuantity} inputMode="numeric" />
+              <TextField label={kind === 'adjust' ? t('stock.reasonRequired') : t('stock.reasonOptional')} value={reason} onChange={setReason} maxLength={200} />
+              <div className="actions">
+                <button type="submit" className="primary" disabled={!valid || busy}>{t('itsm.apply')}</button>
+                <button type="button" disabled={busy} onClick={() => void move(() => stock.discontinue(id))}>{t('stock.discontinue')}</button>
+              </div>
+            </form>
           )}
-          <h3>{t('itsm.history')}</h3>
-          <ol className="audit">
-            {detail.data?.history.map((entry) => (
-              <li key={`${entry.occurredAt}-${entry.action}-${entry.balanceAfter}`}>
-                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
-                {entry.quantity !== 0 && <> - {entry.quantity > 0 ? '+' : ''}{entry.quantity}</>} {t('stock.balance', { balance: entry.balanceAfter })}
-                <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.reason ? ` - ${entry.reason}` : ''}</div>
-              </li>
-            ))}
-          </ol>
+          <AuditTrail entries={detail.data?.history.map((entry) => ({ ...entry, detail: entry.reason }))} more={({ quantity: moved, balanceAfter }) => (
+            <>{moved !== 0 && ` - ${moved > 0 ? '+' : ''}${moved}`} {t('stock.balance', { balance: balanceAfter })}</>
+          )} />
         </>
       )}
-    </aside>
+    </DetailPanel>
   );
 }
