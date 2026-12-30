@@ -22,8 +22,8 @@ jobs:
           mkdir -p /tmp/build
           build() { git worktree add -q "/tmp/src-$1" "$2"; ln -s "$PWD/node_modules" "/tmp/src-$1/node_modules"; (cd "/tmp/src-$1" && npx vite build --outDir "/tmp/build/$1" --emptyOutDir > /dev/null); }
           build master origin/master
-          build texts origin/fix/portuguese-texts
-          build after origin/feat/common-pieces-3
+          build texts origin/master
+          build after origin/chore/router-and-parse5
       - run: npm install --no-save playwright-core@1.63.0
       - run: node rehearsal/look.mjs
       - name: The pictures, as text
