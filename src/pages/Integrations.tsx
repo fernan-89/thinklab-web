@@ -11,6 +11,7 @@ import { useAsync } from '../useAsync';
 import { useList } from '../useList';
 import { isId } from './Incidents';
 import { useI18n } from '../i18n';
+import { useSelectedItem } from '../useSelectedItem';
 
 const short = (id: string) => id.slice(0, 8);
 
@@ -40,7 +41,7 @@ export function IntegrationsPage() {
 function ConnectionsPanel({ connections, loading, error, onChanged }: { connections: Connection[]; loading: boolean; error: Error | undefined; onChanged: () => void }) {
   const { t } = useI18n();
   const [creating, setCreating] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem('connection');
 
   return (
     <>
@@ -207,7 +208,7 @@ function LinksPanel({ connections }: { connections: Connection[] }) {
   const [connectionId, setConnectionId] = useState('');
   const [status, setStatus] = useState<LinkStatus | ''>('');
   const [linking, setLinking] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const list = useList(
     (part) => connector.links({ connectionId: connectionId || undefined, status: status || undefined }, part),
     [connectionId, status],

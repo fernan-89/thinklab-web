@@ -11,6 +11,7 @@ import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
 import { useI18n } from '../i18n';
+import { useSelectedItem } from '../useSelectedItem';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isId = (value: string) => UUID.test(value);
@@ -57,15 +58,20 @@ type Tab = 'requests' | 'catalog';
 
 export function ServiceRequestsPage() {
   const { t } = useI18n();
+  const [, setOpenId] = useSelectedItem();
   const [tab, setTab] = useState<Tab>('requests');
+  const show = (next: Tab) => {
+    if (next !== tab) setOpenId(undefined);
+    setTab(next);
+  };
   return (
     <section>
       <div className="page-head">
         <h1>{t('requests.title')}</h1>
       </div>
       <div className="tabs" role="tablist" aria-label={t('requests.title')}>
-        <button type="button" role="tab" aria-selected={tab === 'requests'} className={tab === 'requests' ? 'primary' : undefined} onClick={() => setTab('requests')}>{t('nav.requests')}</button>
-        <button type="button" role="tab" aria-selected={tab === 'catalog'} className={tab === 'catalog' ? 'primary' : undefined} onClick={() => setTab('catalog')}>{t('requests.catalog')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'requests'} className={tab === 'requests' ? 'primary' : undefined} onClick={() => show('requests')}>{t('nav.requests')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'catalog'} className={tab === 'catalog' ? 'primary' : undefined} onClick={() => show('catalog')}>{t('requests.catalog')}</button>
       </div>
       {tab === 'requests' ? <RequestsTab /> : <CatalogTab />}
     </section>
@@ -82,7 +88,7 @@ function RequestsTab() {
   const [status, setStatus] = useState<RequestStatus | ''>('');
   const [openOnly, setOpenOnly] = useState(true);
   const [mine, setMine] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const list = useList(

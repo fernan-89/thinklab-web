@@ -65,6 +65,8 @@ src/theme.ts    system / light / dark, kept in this browser
 
 A registry whose screen is some numbers, a list with filters, a detail and a form is a `<RegisterPage>`: the page in `src/pages/` says what is its own (the numbers, the filters, the columns, the form, the detail) and `src/components/RegisterPage.tsx` makes them work together. `Capacity.tsx` is the example to copy. The filters are typed by what the service takes, so a filter it does not know does not compile. The smaller pieces (`ItemTable`, `DetailPanel`, `DetailTable`, `AuditTrail`, `FormCard`, `TextField`, `SelectField`, `useAction`) serve any other screen.
 
+The open item is kept in the address (`useSelectedItem`), on every screen that opens one: a link opens it, a reload keeps it, and going back closes it. From 1100 px on its detail is beside the list; below that it lies over the list, on a phone over the whole screen, and Close, Escape or going back returns to the list. The topology is the exception: its panel explains the graph, so it stays under it.
+
 ## Long lists
 
 The services that keep the work of the day (incidents, requests, assets and the like) answer a list 100 at a time, newest first, with the next part in the `Link` header. `useList` reads the first part and `<LoadMore>` adds the next; `<Shown>` says how many are on the screen and that there are more. What is only right with all of it (the topology graph, the search in the stock) reads every part with `everyPart`. The registries' histories have a ceiling and no next part: `getFirst` asks for one more than it shows, to know whether to say that there are more.

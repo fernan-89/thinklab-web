@@ -9,6 +9,7 @@ import { GraphView } from '../topology/GraphView';
 import { layoutGraph } from '../topology/layout';
 import { useAsync } from '../useAsync';
 import { everyPart } from '../useList';
+import { useSelectedItem } from '../useSelectedItem';
 
 const DIRECTIONS: { value: TraversalDirection; label: MessageKey; hint: MessageKey }[] = [
   { value: 'UPSTREAM', label: 'topology.upstream', hint: 'topology.upstreamHint' },
@@ -20,7 +21,7 @@ export function TopologyPage() {
   const { t } = useI18n();
   const { api } = useSession();
   const topology = topologyApi(api);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [direction, setDirection] = useState<TraversalDirection>('UPSTREAM');
   const [maxHops, setMaxHops] = useState(3);
 

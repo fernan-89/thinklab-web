@@ -140,6 +140,7 @@ export const approvalApi = (api: ApiClient) => ({
   policies: () => api.get<ApprovalPolicy[]>(`${APPROVALS}/policy/retrieve`),
   /** A chain is its stages, in order; a person can belong to only one stage. */
   createPolicy: (name: string, stages: ApprovalStage[]) => api.post<ApprovalPolicy>(`${APPROVALS}/policy/initiate`, { name, stages }),
+  request: (id: string) => api.get<ApprovalRequest>(`${APPROVALS}/${id}/retrieve`),
   requests: (status?: ApprovalStatus, part?: Part) => api.getPage<ApprovalRequest>(`${APPROVALS}/retrieve`, { status }, part),
   /** The approver inbox: what this approver can decide now, oldest first. */
   inbox: (approverId: string, part?: Part) => api.getPage<ApprovalRequest>(`${APPROVALS}/retrieve`, { pendingFor: approverId }, part),
