@@ -59,7 +59,8 @@ export const en = {
   'login.sso.ERR-FED-00400': 'That sign-in expired or was already used. Start again.',
   'login.sso.ERR-FED-00409': 'Single sign-on is not enabled for this organisation.',
   'login.sso.ERR-FED-00404': 'This organisation has no single sign-on set up.',
-  'login.sso.ERR-FED-00502': 'The identity provider could not be reached. Try again in a moment.',
+  'login.sso.ERR-FED-00502': 'The identity provider answered something that cannot be used. Ask an administrator to check the single sign-on settings.',
+  'login.sso.ERR-DEPENDENCY-00503': 'Something the sign-in needs is not answering right now. Try again in a moment.',
   'login.sso.ERR-FED-00503': 'Single sign-on is not fully configured on the server.',
   'login.sso.fallback': 'The identity provider could not confirm your sign-in.',
 
