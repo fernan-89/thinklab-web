@@ -42,6 +42,7 @@ for (const language of ['pt', 'en']) {
         await firstItem(page, path);
         for (const row of [0, 1, 2]) {
           await page.locator(path === '/integrations' ? 'table >> nth=1' : '.split table').locator('tbody tr').nth(row).locator('button.link').first().click();
+          await page.waitForTimeout(150);
           await page.waitForLoadState('networkidle');
           await page.locator('aside.detail .audit, aside.detail h3').last().waitFor();
           seen[build].push([`item ${row + 1}`, await words(page), await fields(page)]);
@@ -66,7 +67,7 @@ for (const path of PAGES) {
   const scrolled = await page.evaluate(() => scrollY);
   await row.tap();
   const panel = page.locator('aside.detail');
-  await panel.waitFor();
+  await panel.waitFor(); await page.waitForTimeout(150);
   await page.waitForLoadState('networkidle');
   const box = await panel.boundingBox();
   check(`${path} on a phone: over the whole screen`, box.x === 0 && box.y === 0 && box.width === 390 && box.height === 844, JSON.stringify(box));
@@ -89,14 +90,14 @@ for (const path of PAGES) {
 }
 {
   const page = await open('after', '/incidents', TABLET);
-  await (await firstItem(page, '/incidents')).tap(); await page.waitForLoadState('networkidle');
+  await (await firstItem(page, '/incidents')).tap(); await page.waitForTimeout(150); await page.waitForLoadState('networkidle');
   const box = await page.locator('aside.detail').boundingBox();
   check('on a tablet: a drawer at the right', box.width === 480 && box.x === 340, JSON.stringify(box));
   await page.screenshot({ path: 'shots/tablet-depois.png' });
   await page.locator('.split tbody tr').nth(2).locator('button.link').tap({ position: { x: 5, y: 5 } });
   check('on a tablet: the list beside the drawer still opens another', page.url().endsWith('item=p2'), page.url());
   const d = await open('after', '/incidents', DESKTOP);
-  await (await firstItem(d, '/incidents')).click(); await d.waitForLoadState('networkidle');
+  await (await firstItem(d, '/incidents')).click(); await d.waitForTimeout(150); await d.waitForLoadState('networkidle');
   await d.screenshot({ path: 'shots/computador-depois.png' });
   const t = await open('after', '/topology', PHONE);
   check('topology on a phone: its panel stays in the page', (await t.locator('aside.detail').evaluate((e) => getComputedStyle(e).position)) === 'static');
@@ -107,7 +108,7 @@ for (const [path, name] of [['/incidents', 'incidentes'], ['/capacity', 'capacid
       const page = await open(build, path, PHONE, 'pt', theme);
       const row = await firstItem(page, path);
       if (when === 'antes') await page.screenshot({ path: `shots/celular-${name}-lista${theme === 'dark' ? '-escuro' : ''}.png` });
-      await row.tap(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(200);
+      await row.tap(); await page.waitForTimeout(150); await page.waitForLoadState('networkidle'); await page.waitForTimeout(200);
       await page.screenshot({ path: `shots/celular-${name}-${when}${theme === 'dark' ? '-escuro' : ''}.png` });
     }
   }
