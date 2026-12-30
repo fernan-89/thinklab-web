@@ -7,6 +7,7 @@ import { DetailPanel, PauseOrResume, type DetailProps } from './Detail';
 import { filled, FormCard, SelectField, TextField, type CreateProps } from './Form';
 import { byId, ItemTable } from './ItemTable';
 import { allOf, RegisterPage } from './RegisterPage';
+import { AssignForm, Comments } from './Ticket';
 
 beforeEach(() => sessionStorage.clear());
 
@@ -134,6 +135,52 @@ describe('ItemTable', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'a' })).toHaveClass('code');
     expect(screen.getByRole('cell', { name: 'a' }).closest('tr')).not.toHaveClass('selected');
+  });
+});
+
+describe('FormCard', () => {
+  it('sends nothing while the check has something to say, and says it', async () => {
+    const user = userEvent.setup();
+    const send = vi.fn(async () => {});
+    let wrong: string | undefined = '"x" is not an id.';
+    renderWithSession(<FormCard label="Lamp" submitLabel="Send" ready check={() => wrong} onSubmit={send} onCancel={() => {}}><p>fields</p></FormCard>, nothing);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('"x" is not an id.');
+    expect(send).not.toHaveBeenCalled();
+    wrong = undefined;
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the pieces of a ticket', () => {
+  const PERSON = '0a0a0a0a-0000-4000-8000-000000000001';
+
+  it('a refused comment or assignment keeps what was typed; a done one clears it', async () => {
+    const user = userEvent.setup();
+    const answers = [false, true, false, true];
+    const act = vi.fn(async (..._: unknown[]) => answers.shift()!);
+    renderWithSession(<><Comments comments={[]} open busy={false} internalToo onComment={act} /><AssignForm busy={false} onAssign={act} /></>, nothing);
+    const text = screen.getByLabelText(/^Comment/);
+    await user.type(text, ' it blinks ');
+    await user.click(screen.getByLabelText(/^Internal/));
+    await user.click(screen.getByRole('button', { name: 'Add comment' }));
+    expect(act).toHaveBeenLastCalledWith('it blinks', true);
+    expect(text).toHaveValue(' it blinks ');
+    await user.click(screen.getByRole('button', { name: 'Add comment' }));
+    await waitFor(() => expect(text).toHaveValue(''));
+
+    const person = screen.getByLabelText(/user id/);
+    await user.type(person, 'ana');
+    expect(screen.getByRole('button', { name: 'Assign' })).toBeDisabled();
+    await user.clear(person);
+    await user.type(person, PERSON);
+    await user.click(screen.getByRole('button', { name: 'Assign' }));
+    expect(act).toHaveBeenLastCalledWith(PERSON);
+    expect(person).toHaveValue(PERSON);
+    await user.click(screen.getByRole('button', { name: 'Assign' }));
+    await waitFor(() => expect(person).toHaveValue(''));
   });
 });
 

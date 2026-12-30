@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { toError } from './errors';
 
 export interface ActionState {
-  /** Runs one action at a time for the reader: the buttons that take `busy` are off until it ends. */
-  run: (action: () => Promise<unknown>) => Promise<void>;
+  /** Runs one action at a time for the reader: the buttons that take `busy` are off until it ends. Says whether it was done. */
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
   busy: boolean;
   /** Why the last action failed; gone when the next one starts. */
   error: Error | undefined;
@@ -19,8 +19,10 @@ export function useAction(after?: () => void): ActionState {
     setError(undefined);
     try {
       await action();
+      return true;
     } catch (failure) {
       setError(toError(failure));
+      return false;
     } finally {
       setBusy(false);
       after?.();

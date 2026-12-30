@@ -1,29 +1,31 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { PROBLEM_ACTIONS, problemApi, type ProblemAction } from '../api/services';
 import { PROBLEM_PRIORITIES, PROBLEM_STATUSES, type AuditEntry, type Problem, type ProblemPriority, type ProblemStatus } from '../api/types';
 import { useSession } from '../auth/session';
-import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AuditTrail, DetailPanel, type DetailProps } from '../components/Detail';
+import { ProblemBanner, StatusBadge } from '../components/Feedback';
+import { CheckField, filled, FormCard, SelectField, TextArea, TextField, type CreateProps } from '../components/Form';
+import { byId, ItemTable } from '../components/ItemTable';
+import { SelectFilter } from '../components/SelectFilter';
 import { LoadMore, Shown } from '../components/Shown';
+import { Assignee, AssignForm, Comments, Ids, StepForm } from '../components/Ticket';
+import { when } from '../format';
+import { useI18n } from '../i18n';
+import { isId, parseIds, short } from '../ids';
+import { useAction } from '../useAction';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
-import { isId, parseIds } from './Incidents';
-import { useI18n } from '../i18n';
 import { useSelectedItem } from '../useSelectedItem';
 
-const short = (id: string) => id.slice(0, 8);
 const OPEN: ProblemStatus[] = ['NEW', 'UNDER_INVESTIGATION', 'KNOWN_ERROR'];
-
-function toError(failure: unknown): Error {
-  return failure instanceof Error ? failure : new Error(String(failure));
-}
 
 export function ProblemsPage() {
   const { t, locale, enumValue } = useI18n();
   const { api, session } = useSession();
   const problems = problemApi(api);
   const me = session?.executor ?? '';
-  const [status, setStatus] = useState<ProblemStatus | ''>('');
-  const [priority, setPriority] = useState<ProblemPriority | ''>('');
+  const [status, setStatus] = useState<ProblemStatus>();
+  const [priority, setPriority] = useState<ProblemPriority>();
   const [incident, setIncident] = useState('');
   const [openOnly, setOpenOnly] = useState(true);
   const [mine, setMine] = useState(false);
@@ -33,7 +35,7 @@ export function ProblemsPage() {
   const incidentFilter = incident.trim();
   const list = useList(
     (part) => problems.list({
-      status: status || undefined, priority: priority || undefined, openOnly: openOnly && status === '',
+      status, priority, openOnly: openOnly && !status,
       assigneeId: mine && isId(me) ? me : undefined, incidentId: isId(incidentFilter) ? incidentFilter : undefined,
     }, part),
     [status, priority, openOnly, mine, me, incidentFilter],
@@ -53,38 +55,23 @@ export function ProblemsPage() {
         />
       )}
       <div className="filters">
-        <select aria-label={t('common.status')} value={status} onChange={(e) => setStatus(e.target.value as ProblemStatus | '')}>
-          <option value="">{t('common.allStatuses')}</option>
-          {PROBLEM_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
-        </select>
-        <select aria-label={t('itsm.priority')} value={priority} onChange={(e) => setPriority(e.target.value as ProblemPriority | '')}>
-          <option value="">{t('itsm.allPriorities')}</option>
-          {PROBLEM_PRIORITIES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
-        </select>
+        <SelectFilter label={t('common.status')} any={t('common.allStatuses')} options={PROBLEM_STATUSES} text={enumValue} value={status} onChange={setStatus} />
+        <SelectFilter label={t('itsm.priority')} any={t('itsm.allPriorities')} options={PROBLEM_PRIORITIES} text={enumValue} value={priority} onChange={setPriority} />
         <input type="search" aria-label={t('problems.explains')} placeholder={t('problems.explainsId')} value={incident} onChange={(e) => setIncident(e.target.value)} />
-        <label className="check"><input type="checkbox" checked={openOnly && status === ''} disabled={status !== ''} onChange={(e) => setOpenOnly(e.target.checked)} /> {t('itsm.openOnly')}</label>
-        <label className="check"><input type="checkbox" checked={mine} disabled={!isId(me)} onChange={(e) => setMine(e.target.checked)} /> {t('itsm.assignedToMe')}</label>
+        <CheckField label={t('itsm.openOnly')} checked={openOnly && !status} onChange={setOpenOnly} disabled={status !== undefined} />
+        <CheckField label={t('itsm.assignedToMe')} checked={mine} onChange={setMine} disabled={!isId(me)} />
         <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
-        {list.data?.length === 0 && !list.loading ? <Empty>{t('problems.empty')}</Empty> : (
-          <table>
-            <thead><tr><th>{t('problems.one')}</th><th>{t('itsm.priority')}</th><th>{t('common.status')}</th><th>{t('nav.incidents')}</th><th>{t('itsm.assignee')}</th><th>{t('itsm.opened')}</th></tr></thead>
-            <tbody>
-              {list.data?.map((problem) => (
-                <tr key={problem.id} className={problem.id === selectedId ? 'selected' : undefined}>
-                  <td><button type="button" className="link" onClick={() => setSelectedId(problem.id)}>{problem.title}</button></td>
-                  <td><StatusBadge status={problem.priority} /></td>
-                  <td><StatusBadge status={problem.status} /></td>
-                  <td>{problem.relatedIncidentIds.length}</td>
-                  <td>{problem.assigneeId ? <code>{short(problem.assigneeId)}</code> : <span className="muted">{t('itsm.unassigned')}</span>}</td>
-                  <td>{new Date(problem.createdAt).toLocaleString(locale)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <ItemTable label={t('nav.problems')} items={list.data} empty={t('problems.empty')} loading={list.loading} rowKey={byId} openId={selectedId} onOpen={setSelectedId} columns={[
+          { head: t('problems.one'), cell: (problem) => problem.title },
+          { head: t('itsm.priority'), cell: (problem) => <StatusBadge status={problem.priority} /> },
+          { head: t('common.status'), cell: (problem) => <StatusBadge status={problem.status} /> },
+          { head: t('nav.incidents'), cell: (problem) => problem.relatedIncidentIds.length },
+          { head: t('itsm.assignee'), cell: (problem) => <Assignee id={problem.assigneeId} /> },
+          { head: t('itsm.opened'), cell: (problem) => when(problem.createdAt, locale) },
+        ]} />
         {selectedId && <ProblemDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
       <LoadMore list={list} />
@@ -92,9 +79,8 @@ export function ProblemsPage() {
   );
 }
 
-function NewProblemForm({ onCreated, onCancel }: { onCreated: (problem: Problem) => void; onCancel: () => void }) {
+function NewProblemForm({ onCreated, onCancel }: CreateProps<Problem>) {
   const { t, enumValue } = useI18n();
-  const notAnId = (bad: string) => t('itsm.notAnId', { id: bad });
   const { api } = useSession();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -102,63 +88,30 @@ function NewProblemForm({ onCreated, onCancel }: { onCreated: (problem: Problem)
   const [incidents, setIncidents] = useState('');
   const [changes, setChanges] = useState('');
   const [assets, setAssets] = useState('');
-  const [localError, setLocalError] = useState<string>();
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const ready = title.trim() !== '' && description.trim() !== '';
+  const ready = filled(title, description);
+  const [relatedIncidents, relatedChanges, affectedAssets] = [incidents, changes, assets].map((text) => parseIds(text, (bad) => t('itsm.notAnId', { id: bad })));
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const parsedIncidents = parseIds(incidents, notAnId);
-    const parsedChanges = parseIds(changes, notAnId);
-    const parsedAssets = parseIds(assets, notAnId);
-    const failure = parsedIncidents.error ?? parsedChanges.error ?? parsedAssets.error;
-    setLocalError(failure);
-    if (!ready || failure || !parsedIncidents.ids || !parsedChanges.ids || !parsedAssets.ids) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      onCreated(await problemApi(api).create({
-        title: title.trim(), description: description.trim(), priority,
-        relatedIncidentIds: parsedIncidents.ids, relatedChangeIds: parsedChanges.ids, affectedAssetIds: parsedAssets.ids,
-      }));
-    } catch (problem) {
-      setError(toError(problem));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => onCreated(await problemApi(api).create({
+    title: title.trim(), description: description.trim(), priority,
+    relatedIncidentIds: relatedIncidents.ids ?? [], relatedChangeIds: relatedChanges.ids ?? [], affectedAssetIds: affectedAssets.ids ?? [],
+  }));
 
   return (
-    <form className="card form" aria-label={t('problems.new')} onSubmit={submit}>
-      <h2>{t('problems.new')}</h2>
-      <label>{t('itsm.title')}<input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
-      <label>{t('itsm.descriptionNoPersonal')}<textarea value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} /></label>
-      <label>{t('itsm.priority')}
-        <select value={priority} onChange={(e) => setPriority(e.target.value as ProblemPriority)}>{PROBLEM_PRIORITIES.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select>
-      </label>
-      <label>{t('problems.incidentIds')}<textarea value={incidents} onChange={(e) => setIncidents(e.target.value)} /></label>
-      <label>{t('problems.changeIds')}<textarea value={changes} onChange={(e) => setChanges(e.target.value)} /></label>
-      <label>{t('problems.assetIds')}<textarea value={assets} onChange={(e) => setAssets(e.target.value)} /></label>
-      {localError && <p className="field-error" role="alert">{localError}</p>}
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.opening') : t('problems.open')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    <FormCard label={t('problems.new')} submitLabel={t('problems.open')} busyLabel={t('common.opening')} ready={ready} check={() => relatedIncidents.error ?? relatedChanges.error ?? affectedAssets.error} onSubmit={create} onCancel={onCancel}>
+      <TextField label={t('itsm.title')} value={title} onChange={setTitle} maxLength={200} />
+      <TextArea label={t('itsm.descriptionNoPersonal')} value={description} onChange={setDescription} maxLength={4000} />
+      <SelectField label={t('itsm.priority')} value={priority} onChange={setPriority} options={PROBLEM_PRIORITIES} text={enumValue} />
+      <TextArea label={t('problems.incidentIds')} value={incidents} onChange={setIncidents} />
+      <TextArea label={t('problems.changeIds')} value={changes} onChange={setChanges} />
+      <TextArea label={t('problems.assetIds')} value={assets} onChange={setAssets} />
+    </FormCard>
   );
 }
 
 type Pending = 'analysis' | 'resolve' | 'reopen' | 'priority' | undefined;
 
-function IdList({ ids }: { ids: string[] }) {
-  const { t } = useI18n();
-  return ids.length === 0 ? <>{t('itsm.none')}</> : <>{ids.map((id) => <code key={id}>{short(id)} </code>)}</>;
-}
-
-function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale, action: actionLabel, enumValue } = useI18n();
+function ProblemDetail({ id, onClose, onChanged }: DetailProps) {
+  const { t, action: actionLabel, enumValue } = useI18n();
   const { api } = useSession();
   const problems = problemApi(api);
   const detail = useAsync<{ problem: Problem; trail: AuditEntry[] }>(async () => {
@@ -170,31 +123,17 @@ function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
   const [workaround, setWorkaround] = useState('');
   const [text, setText] = useState('');
   const [newPriority, setNewPriority] = useState<ProblemPriority>('P3');
-  const [assignee, setAssignee] = useState('');
-  const [comment, setComment] = useState('');
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
 
   const problem = detail.data?.problem;
   const isOpen = problem !== undefined && OPEN.includes(problem.status);
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await action();
-      setPending(undefined);
-      setText('');
-      setAssignee('');
-      setComment('');
-      detail.reload();
-      onChanged();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { run, busy, error } = useAction(() => { detail.reload(); onChanged(); });
+  /** Moves the item on: once it is done, the step that was open and what was typed in it go away. */
+  const finish = (action: () => Promise<unknown>) => run(async () => {
+    await action();
+    setPending(undefined);
+    setText('');
+  });
 
   function begin(next: Pending) {
     setPending(next);
@@ -205,30 +144,24 @@ function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
     if (next === 'priority' && problem) setNewPriority(problem.priority);
   }
 
-  function submitPending(event: FormEvent) {
-    event.preventDefault();
+  function submitPending() {
     if (!problem) return;
     if (pending === 'analysis') {
-      void run(() => problems.analysis(id, { rootCause: rootCause.trim() || undefined, workaround: workaround.trim() || undefined }));
-    } else if (pending === 'resolve') void run(() => problems.resolve(id, text.trim()));
-    else if (pending === 'reopen') void run(() => problems.reopen(id, text.trim()));
+      void finish(() => problems.analysis(id, { rootCause: rootCause.trim() || undefined, workaround: workaround.trim() || undefined }));
+    } else if (pending === 'resolve') void finish(() => problems.resolve(id, text.trim()));
+    else if (pending === 'reopen') void finish(() => problems.reopen(id, text.trim()));
     else if (pending === 'priority') {
-      void run(() => problems.update(id, {
+      void finish(() => problems.update(id, {
         title: problem.title, description: problem.description, priority: newPriority, relatedIncidentIds: problem.relatedIncidentIds,
         relatedChangeIds: problem.relatedChangeIds, affectedAssetIds: problem.affectedAssetIds,
       }));
     }
   }
 
-  const pendingReady = pending === 'analysis' ? rootCause.trim() !== '' || workaround.trim() !== '' : pending === 'priority' ? true : text.trim() !== '';
+  const pendingReady = pending === 'analysis' ? filled(rootCause) || filled(workaround) : pending === 'priority' || filled(text);
 
   return (
-    <aside className="detail" aria-label={t('problems.detail')}>
-      <div className="detail-head">
-        <h2>{problem?.title ?? t('problems.one')}</h2>
-        <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
-      </div>
-      <ProblemBanner error={detail.error ?? actionError} />
+    <DetailPanel label={t('problems.detail')} title={problem?.title ?? t('problems.one')} error={detail.error ?? error} onClose={onClose}>
       {problem && (
         <>
           <p>
@@ -238,9 +171,9 @@ function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           <p>{problem.description}</p>
           <dl>
             <dt>{t('itsm.assignee')}</dt><dd>{problem.assigneeId ? <code>{short(problem.assigneeId)}</code> : t('itsm.unassigned')}</dd>
-            <dt>{t('problems.incidentsItExplains')}</dt><dd><IdList ids={problem.relatedIncidentIds} /></dd>
-            <dt>{t('problems.relatedChanges')}</dt><dd><IdList ids={problem.relatedChangeIds} /></dd>
-            <dt>{t('itsm.affectedAssets')}</dt><dd><IdList ids={problem.affectedAssetIds} /></dd>
+            <dt>{t('problems.incidentsItExplains')}</dt><dd><Ids ids={problem.relatedIncidentIds} /></dd>
+            <dt>{t('problems.relatedChanges')}</dt><dd><Ids ids={problem.relatedChangeIds} /></dd>
+            <dt>{t('itsm.affectedAssets')}</dt><dd><Ids ids={problem.affectedAssetIds} /></dd>
             <dt>{t('itsm.rootCause')}</dt><dd>{problem.rootCause ?? <span className="muted">{t('problems.notKnownYet')}</span>}</dd>
             <dt>{t('problems.workaround')}</dt><dd>{problem.workaround ?? <span className="muted">{t('problems.noneYet')}</span>}</dd>
             {problem.resolution && <><dt>{t('itsm.resolution')}</dt><dd>{problem.resolution}</dd></>}
@@ -248,7 +181,7 @@ function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
 
           <div className="actions" aria-label={t('itsm.actions')}>
             {PROBLEM_ACTIONS[problem.status].map(({ action, label }) => (
-              <button key={action} type="button" disabled={busy} onClick={() => void run(() => problems.control(id, action as ProblemAction))}>{actionLabel(label)}</button>
+              <button key={action} type="button" disabled={busy} onClick={() => void finish(() => problems.control(id, action as ProblemAction))}>{actionLabel(label)}</button>
             ))}
             {(problem.status === 'UNDER_INVESTIGATION' || problem.status === 'KNOWN_ERROR') && (
               <>
@@ -261,66 +194,29 @@ function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           </div>
 
           {pending && (
-            <form className="form" aria-label={t('problems.action')} onSubmit={submitPending}>
+            <StepForm label={t('problems.action')} ready={pendingReady} busy={busy} onSubmit={submitPending} onCancel={() => setPending(undefined)}>
               {pending === 'analysis' && (
                 <>
-                  <label>{t('itsm.rootCause')}<textarea value={rootCause} maxLength={4000} onChange={(e) => setRootCause(e.target.value)} /></label>
-                  <label>{t('problems.workaround')}<textarea value={workaround} maxLength={4000} onChange={(e) => setWorkaround(e.target.value)} /></label>
+                  <TextArea label={t('itsm.rootCause')} value={rootCause} onChange={setRootCause} maxLength={4000} />
+                  <TextArea label={t('problems.workaround')} value={workaround} onChange={setWorkaround} maxLength={4000} />
                 </>
               )}
               {(pending === 'resolve' || pending === 'reopen') && (
-                <label>{pending === 'resolve' ? t('problems.permanentFix') : t('itsm.whyReopened')}
-                  <textarea value={text} maxLength={pending === 'resolve' ? 4000 : 500} onChange={(e) => setText(e.target.value)} />
-                </label>
+                <TextArea label={pending === 'resolve' ? t('problems.permanentFix') : t('itsm.whyReopened')} value={text} onChange={setText} maxLength={pending === 'resolve' ? 4000 : 500} />
               )}
               {pending === 'priority' && (
-                <label>{t('itsm.priority')}
-                  <select value={newPriority} onChange={(e) => setNewPriority(e.target.value as ProblemPriority)}>{PROBLEM_PRIORITIES.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select>
-                </label>
+                <SelectField label={t('itsm.priority')} value={newPriority} onChange={setNewPriority} options={PROBLEM_PRIORITIES} text={enumValue} />
               )}
-              <div className="actions">
-                <button type="submit" className="primary" disabled={!pendingReady || busy}>{t('itsm.apply')}</button>
-                <button type="button" onClick={() => setPending(undefined)}>{t('itsm.neverMind')}</button>
-              </div>
-            </form>
+            </StepForm>
           )}
 
-          {isOpen && (
-            <form className="form" aria-label={t('itsm.assign')} onSubmit={(e) => { e.preventDefault(); if (isId(assignee.trim())) void run(() => problems.assign(id, assignee.trim())); }}>
-              <label>{t('itsm.assigneeUserId')}<input value={assignee} onChange={(e) => setAssignee(e.target.value)} /></label>
-              <button type="submit" disabled={!isId(assignee.trim()) || busy}>{t('itsm.assign')}</button>
-            </form>
-          )}
+          {isOpen && <AssignForm busy={busy} onAssign={(userId) => run(() => problems.assign(id, userId))} />}
 
-          <h3>{t('itsm.comments')}</h3>
-          {problem.comments.length === 0 ? <Empty>{t('itsm.noComments')}</Empty> : (
-            <ul>
-              {problem.comments.map((entry) => (
-                <li key={entry.commentId}>
-                  {entry.text}
-                  <div className="muted small">{short(entry.author)} - {new Date(entry.createdAt).toLocaleString(locale)}</div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {problem.status !== 'CLOSED' && problem.status !== 'CANCELLED' && (
-            <form className="form" aria-label={t('itsm.addComment')} onSubmit={(e) => { e.preventDefault(); if (comment.trim()) void run(() => problems.comment(id, comment.trim())); }}>
-              <label>{t('itsm.commentNoPersonal')}<textarea value={comment} maxLength={4000} onChange={(e) => setComment(e.target.value)} /></label>
-              <button type="submit" disabled={comment.trim() === '' || busy}>{t('itsm.addComment')}</button>
-            </form>
-          )}
+          <Comments comments={problem.comments} open={problem.status !== 'CLOSED' && problem.status !== 'CANCELLED'} busy={busy} onComment={(comment) => run(() => problems.comment(id, comment))} />
 
-          <h3>{t('itsm.history')}</h3>
-          <ol className="audit">
-            {detail.data?.trail.map((entry) => (
-              <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
-                <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
-              </li>
-            ))}
-          </ol>
+          <AuditTrail entries={detail.data?.trail} />
         </>
       )}
-    </aside>
+    </DetailPanel>
   );
 }
