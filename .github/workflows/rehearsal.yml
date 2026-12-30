@@ -1,0 +1,33 @@
+name: rehearsal
+on:
+  push:
+    branches: [rehearsal/detail]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The three builds
+        run: |
+          mkdir -p /tmp/build
+          build() { git worktree add -q "/tmp/src-$1" "$2"; ln -s "$PWD/node_modules" "/tmp/src-$1/node_modules"; (cd "/tmp/src-$1" && npx vite build --outDir "/tmp/build/$1" --emptyOutDir > /dev/null); }
+          build master origin/master
+          build texts origin/fix/portuguese-texts
+          build after origin/feat/common-pieces-3
+      - run: npm install --no-save playwright-core@1.63.0
+      - run: node rehearsal/look.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
