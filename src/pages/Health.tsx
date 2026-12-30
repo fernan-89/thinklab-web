@@ -1,83 +1,57 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import type { Page } from '../api/client';
 import { healthApi } from '../api/services';
-import { CHECK_STATUSES, CHECK_TYPES, HEALTHS, type AuditEntry, type CheckStatus, type CheckType, type Health, type HealthCheck, type ProbeResult } from '../api/types';
+import { CHECK_STATUSES, CHECK_TYPES, HEALTHS, type AuditEntry, type CheckType, type HealthCheck, type ProbeResult } from '../api/types';
 import { useSession } from '../auth/session';
-import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AuditTrail, DetailPanel, PauseOrResume, type DetailProps } from '../components/Detail';
+import { StatusBadge } from '../components/Feedback';
+import { filled, FormCard, optionalNumber, SelectField, TextField, type CreateProps } from '../components/Form';
+import { ItemTable } from '../components/ItemTable';
+import { allOf, RegisterPage } from '../components/RegisterPage';
 import { AndMore } from '../components/Shown';
-import { useAsync } from '../useAsync';
 import { useI18n } from '../i18n';
-
-function toError(failure: unknown): Error {
-  return failure instanceof Error ? failure : new Error(String(failure));
-}
-
-const optionalNumber = (value: string): number | undefined => (value.trim() === '' ? undefined : Number(value));
+import { useAction } from '../useAction';
+import { useAsync } from '../useAsync';
 
 export function HealthPage() {
-  const { t, status: statusLabel, locale } = useI18n();
+  const { t, locale, status } = useI18n();
   const { api } = useSession();
   const health = healthApi(api);
-  const [healthFilter, setHealthFilter] = useState<Health | ''>('');
-  const [statusFilter, setStatusFilter] = useState<CheckStatus | ''>('');
-  const [selectedId, setSelectedId] = useState<string>();
-  const [creating, setCreating] = useState(false);
-
-  const summary = useAsync(() => health.summary(), []);
-  const list = useAsync(() => health.list({ health: healthFilter || undefined, status: statusFilter || undefined }), [healthFilter, statusFilter]);
-  const reloadAll = () => { list.reload(); summary.reload(); };
-
   return (
-    <section>
-      <div className="page-head">
-        <h1>{t('nav.health')}</h1>
-        <button type="button" className="primary" onClick={() => setCreating(true)} disabled={creating}>{t('health.new')}</button>
-      </div>
-      <p className="muted">{t('health.intro')}</p>
-      <div className="tiles" aria-label={t('ops.summary')}>
-        {([[t('health.up'), summary.data?.up], [t('health.down'), summary.data?.down], [t('health.notKnownYet'), summary.data?.unknown], [t('ops.paused'), summary.data?.paused], [t('common.total'), summary.data?.total]] as const).map(([label, value]) => (
-          <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
-        ))}
-      </div>
-      <ProblemBanner error={summary.error} />
-      {creating && <NewCheckForm onCancel={() => setCreating(false)} onCreated={(check) => { setCreating(false); setSelectedId(check.id); reloadAll(); }} />}
-      <div className="filters">
-        <select aria-label={t('nav.health')} value={healthFilter} onChange={(e) => setHealthFilter(e.target.value as Health | '')}>
-          <option value="">{t('health.any')}</option>
-          {HEALTHS.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-        </select>
-        <select aria-label={t('common.status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as CheckStatus | '')}>
-          <option value="">{t('ops.activePaused')}</option>
-          {CHECK_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-        </select>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
-      </div>
-      <ProblemBanner error={list.error} />
-      <div className="split">
-        {list.data?.length === 0 && !list.loading ? <Empty>{t('health.noChecks')}</Empty> : (
-          <table aria-label={t('health.checks')}>
-            <thead><tr><th>{t('health.check')}</th><th>{t('health.type')}</th><th>{t('health.target')}</th><th>{t('nav.health')}</th><th>{t('health.lastProbe')}</th><th>{t('common.status')}</th></tr></thead>
-            <tbody>
-              {list.data?.map((check) => (
-                <tr key={check.id} className={check.id === selectedId ? 'selected' : undefined}>
-                  <td><button type="button" className="link" onClick={() => setSelectedId(check.id)}>{check.name}</button></td>
-                  <td>{check.type}</td>
-                  <td><code>{check.target}</code></td>
-                  <td><StatusBadge status={check.health} /></td>
-                  <td>{check.lastCheckedAt ? <>{new Date(check.lastCheckedAt).toLocaleTimeString(locale)} ({check.lastLatencyMillis ?? '-'} ms){check.lastError ? <span className="field-error"> {check.lastError}</span> : null}</> : <span className="muted">{t('health.notYet')}</span>}</td>
-                  <td><StatusBadge status={check.status} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {selectedId && <CheckDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={reloadAll} />}
-      </div>
-    </section>
+    <RegisterPage
+      title={t('nav.health')}
+      intro={t('health.intro')}
+      summary={{
+        load: () => health.summary(),
+        tiles: (summary) => [
+          [t('health.up'), summary?.up], [t('health.down'), summary?.down], [t('health.notKnownYet'), summary?.unknown],
+          [t('ops.paused'), summary?.paused], [t('common.total'), summary?.total],
+        ],
+      }}
+      load={(filter: Parameters<typeof health.list>[0]) => allOf(health.list(filter))}
+      filters={[
+        { name: 'health', label: t('nav.health'), any: t('health.any'), options: HEALTHS, text: status },
+        { name: 'status', label: t('common.status'), any: t('ops.activePaused'), options: CHECK_STATUSES, text: status },
+      ]}
+      table={t('health.checks')}
+      empty={t('health.noChecks')}
+      columns={[
+        { head: t('health.check'), cell: (check) => check.name },
+        { head: t('health.type'), cell: (check) => check.type },
+        { head: t('health.target'), cell: (check) => <code>{check.target}</code> },
+        { head: t('nav.health'), cell: (check) => <StatusBadge status={check.health} /> },
+        { head: t('health.lastProbe'), cell: (check) => check.lastCheckedAt
+          ? <>{new Date(check.lastCheckedAt).toLocaleTimeString(locale)} ({check.lastLatencyMillis ?? '-'} ms){check.lastError ? <span className="field-error"> {check.lastError}</span> : null}</>
+          : <span className="muted">{t('health.notYet')}</span> },
+        { head: t('common.status'), cell: (check) => <StatusBadge status={check.status} /> },
+      ]}
+      create={{ label: t('health.new'), form: (props) => <NewCheckForm {...props} /> }}
+      detail={(props) => <CheckDetail key={props.id} {...props} />}
+    />
   );
 }
 
-function NewCheckForm({ onCreated, onCancel }: { onCreated: (check: HealthCheck) => void; onCancel: () => void }) {
+function NewCheckForm({ onCreated, onCancel }: CreateProps<HealthCheck>) {
   const { t } = useI18n();
   const { api } = useSession();
   const [name, setName] = useState('');
@@ -87,51 +61,26 @@ function NewCheckForm({ onCreated, onCancel }: { onCreated: (check: HealthCheck)
   const [timeout, setTimeoutValue] = useState('');
   const [expected, setExpected] = useState('');
   const [failures, setFailures] = useState('');
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const ready = name.trim() !== '' && target.trim() !== '';
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      onCreated(await healthApi(api).create({
-        name: name.trim(), type, target: target.trim(), intervalSeconds: optionalNumber(interval), timeoutMillis: optionalNumber(timeout),
-        expectedStatus: type === 'HTTP' ? optionalNumber(expected) : undefined, failureThreshold: optionalNumber(failures),
-      }));
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => onCreated(await healthApi(api).create({
+    name: name.trim(), type, target: target.trim(), intervalSeconds: optionalNumber(interval), timeoutMillis: optionalNumber(timeout),
+    expectedStatus: type === 'HTTP' ? optionalNumber(expected) : undefined, failureThreshold: optionalNumber(failures),
+  }));
 
   return (
-    <form className="card form" aria-label={t('health.new')} onSubmit={submit}>
-      <h2>{t('health.new')}</h2>
-      <label>{t('common.name')}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-      <label>{t('health.type')}
-        <select value={type} onChange={(e) => setType(e.target.value as CheckType)}>{CHECK_TYPES.map((v) => <option key={v} value={v}>{v}</option>)}</select>
-      </label>
-      <label>{type === 'HTTP' ? t('health.addressInput') : t('health.hostPort')}
-        <input value={target} maxLength={300} placeholder={type === 'HTTP' ? 'https://intranet.acme.test/health' : 'db.internal:5432'} onChange={(e) => setTarget(e.target.value)} />
-      </label>
-      <label>{t('health.everyInput')}<input inputMode="numeric" value={interval} onChange={(e) => setIntervalValue(e.target.value)} /></label>
-      <label>{t('health.timeoutInput')}<input inputMode="numeric" value={timeout} onChange={(e) => setTimeoutValue(e.target.value)} /></label>
-      {type === 'HTTP' && <label>{t('health.expectedInput')}<input inputMode="numeric" value={expected} onChange={(e) => setExpected(e.target.value)} /></label>}
-      <label>{t('health.failuresInput')}<input inputMode="numeric" value={failures} onChange={(e) => setFailures(e.target.value)} /></label>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('health.starting') : t('health.start')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    <FormCard label={t('health.new')} submitLabel={t('health.start')} busyLabel={t('health.starting')} ready={filled(name, target)} onSubmit={create} onCancel={onCancel}>
+      <TextField label={t('common.name')} value={name} onChange={setName} maxLength={80} />
+      <SelectField label={t('health.type')} value={type} onChange={setType} options={CHECK_TYPES} />
+      <TextField label={t(type === 'HTTP' ? 'health.addressInput' : 'health.hostPort')} value={target} onChange={setTarget} maxLength={300} placeholder={type === 'HTTP' ? 'https://intranet.acme.test/health' : 'db.internal:5432'} />
+      <TextField label={t('health.everyInput')} value={interval} onChange={setIntervalValue} inputMode="numeric" />
+      <TextField label={t('health.timeoutInput')} value={timeout} onChange={setTimeoutValue} inputMode="numeric" />
+      {type === 'HTTP' && <TextField label={t('health.expectedInput')} value={expected} onChange={setExpected} inputMode="numeric" />}
+      <TextField label={t('health.failuresInput')} value={failures} onChange={setFailures} inputMode="numeric" />
+    </FormCard>
   );
 }
 
-function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function CheckDetail({ id, onClose, onChanged }: DetailProps) {
   const { t, locale, status: statusLabel } = useI18n();
   const { api } = useSession();
   const health = healthApi(api);
@@ -139,31 +88,11 @@ function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
     const [check, results, trail] = await Promise.all([health.retrieve(id), health.results(id), health.auditLog(id)]);
     return { check, results, trail };
   }, [id]);
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
+  const { run, busy, error } = useAction(() => { detail.reload(); onChanged(); });
   const check = detail.data?.check;
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await action();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-      detail.reload();
-      onChanged();
-    }
-  }
-
   return (
-    <aside className="detail" aria-label={t('health.detail')}>
-      <div className="detail-head">
-        <h2>{check?.name ?? t('health.check')}</h2>
-        <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
-      </div>
-      <ProblemBanner error={actionError ?? detail.error} />
+    <DetailPanel label={t('health.detail')} title={check?.name ?? t('health.check')} error={error ?? detail.error} onClose={onClose}>
       {check && (
         <>
           <p><StatusBadge status={check.health} /> <StatusBadge status={check.status} /></p>
@@ -177,38 +106,19 @@ function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
           </dl>
           <div className="actions" aria-label={t('itsm.actions')}>
             <button type="button" disabled={busy} onClick={() => void run(() => health.run(id))}>{t('health.probeNow')}</button>
-            {check.status === 'ACTIVE'
-              ? <button type="button" disabled={busy} onClick={() => void run(() => health.control(id, 'pause'))}>{t('ops.pause')}</button>
-              : <button type="button" disabled={busy} onClick={() => void run(() => health.control(id, 'resume'))}>{t('ops.resume')}</button>}
+            <PauseOrResume status={check.status} busy={busy} onControl={(step) => void run(() => health.control(id, step))} />
           </div>
           <h3>{t('health.recentProbes')}</h3>
-          {detail.data?.results.items.length === 0 ? <Empty>{t('health.noProbes')}</Empty> : (
-            <table aria-label={t('health.recentProbes')}>
-              <thead><tr><th>{t('audit.col.when')}</th><th>{t('ops.result')}</th><th>{t('common.status')}</th><th>{t('health.latency')}</th></tr></thead>
-              <tbody>
-                {detail.data?.results.items.map((result) => (
-                  <tr key={result.at}>
-                    <td>{new Date(result.at).toLocaleTimeString(locale)}</td>
-                    <td>{result.ok ? statusLabel('up') : <span className="field-error">{result.error}</span>}</td>
-                    <td>{result.statusCode ?? '-'}</td>
-                    <td>{result.latencyMillis} ms</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <ItemTable label={t('health.recentProbes')} items={detail.data?.results.items} empty={t('health.noProbes')} rowKey={(result) => result.at} columns={[
+            { head: t('audit.col.when'), cell: (result) => new Date(result.at).toLocaleTimeString(locale) },
+            { head: t('ops.result'), cell: (result) => result.ok ? statusLabel('up') : <span className="field-error">{result.error}</span> },
+            { head: t('common.status'), cell: (result) => result.statusCode ?? '-' },
+            { head: t('health.latency'), cell: (result) => `${result.latencyMillis} ms` },
+          ]} />
           <AndMore page={detail.data?.results} />
-          <h3>{t('itsm.history')}</h3>
-          <ol className="audit">
-            {detail.data?.trail.map((entry) => (
-              <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
-                <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
-              </li>
-            ))}
-          </ol>
+          <AuditTrail entries={detail.data?.trail} />
         </>
       )}
-    </aside>
+    </DetailPanel>
   );
 }

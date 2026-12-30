@@ -16,8 +16,8 @@ export const filled = (...values: string[]) => values.every((value) => value.tri
 export const optionalNumber = (value: string): number | undefined => (filled(value) ? Number(value) : undefined);
 
 /** A form on a card: its fields, why it was refused, and the buttons to send it or to give up. It sends nothing until `ready`. */
-export function FormCard({ label, title = label, submitLabel, ready, onSubmit, onCancel, inDetail = false, children }: {
-  label: string; title?: string; submitLabel: string; ready: boolean; onSubmit: () => Promise<unknown>; onCancel: () => void;
+export function FormCard({ label, title = label, submitLabel, busyLabel, ready, onSubmit, onCancel, inDetail = false, children }: {
+  label: string; title?: string; submitLabel: string; busyLabel?: string; ready: boolean; onSubmit: () => Promise<unknown>; onCancel: () => void;
   /** A form inside a detail has a smaller heading. */
   inDetail?: boolean; children: ReactNode;
 }) {
@@ -36,7 +36,7 @@ export function FormCard({ label, title = label, submitLabel, ready, onSubmit, o
       {children}
       <ProblemBanner error={error} />
       <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.saving') : submitLabel}</button>
+        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? busyLabel ?? t('common.saving') : submitLabel}</button>
         <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
       </div>
     </form>
