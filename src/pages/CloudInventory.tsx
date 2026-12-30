@@ -30,9 +30,9 @@ export function CloudInventoryPage() {
     [providerFilter, kindFilter, stateFilter, presenceFilter],
   );
   const tiles: [string, number | undefined][] = [
-    ['Missing', summary.data?.byPresence.MISSING ?? (summary.data ? 0 : undefined)],
-    ['Present', summary.data?.byPresence.PRESENT ?? (summary.data ? 0 : undefined)],
-    ['Gone', summary.data?.byPresence.GONE ?? (summary.data ? 0 : undefined)],
+    [t('cloudinv.missing'), summary.data?.byPresence.MISSING ?? (summary.data ? 0 : undefined)],
+    [t('cloudinv.present'), summary.data?.byPresence.PRESENT ?? (summary.data ? 0 : undefined)],
+    [t('cloudinv.gone'), summary.data?.byPresence.GONE ?? (summary.data ? 0 : undefined)],
     ['AWS', summary.data?.byProvider.AWS ?? (summary.data ? 0 : undefined)],
     ['Azure', summary.data?.byProvider.AZURE ?? (summary.data ? 0 : undefined)],
     [t('common.total'), summary.data?.total],

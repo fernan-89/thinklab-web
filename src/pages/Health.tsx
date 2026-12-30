@@ -132,7 +132,7 @@ function NewCheckForm({ onCreated, onCancel }: { onCreated: (check: HealthCheck)
 }
 
 function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale } = useI18n();
+  const { t, locale, status: statusLabel } = useI18n();
   const { api } = useSession();
   const health = healthApi(api);
   const detail = useAsync<{ check: HealthCheck; results: Page<ProbeResult>; trail: AuditEntry[] }>(async () => {
@@ -189,7 +189,7 @@ function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
                 {detail.data?.results.items.map((result) => (
                   <tr key={result.at}>
                     <td>{new Date(result.at).toLocaleTimeString(locale)}</td>
-                    <td>{result.ok ? 'up' : <span className="field-error">{result.error}</span>}</td>
+                    <td>{result.ok ? statusLabel('up') : <span className="field-error">{result.error}</span>}</td>
                     <td>{result.statusCode ?? '-'}</td>
                     <td>{result.latencyMillis} ms</td>
                   </tr>
