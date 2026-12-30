@@ -1,62 +1,57 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { alertingApi, backupApi, capacityApi, cloudInventoryApi, procurementApi, drApi, healthApi, licenseApi, patchApi, vendorApi } from '../api/services';
-import { ALERT_CLASSES, ALERT_COMPONENTS, ALERT_STATUSES, DEFAULT_CLASS, RULE_SOURCES, SEVERITIES, classLabel, componentLabel, type Alert, type AlertClass, type AlertComponent, type AlertRule, type AlertStatus, type Evaluation, type MaintenanceWindow, type RuleSource, type Severity } from '../api/types';
+import {
+  ALERT_CLASSES, ALERT_COMPONENTS, ALERT_STATUSES, DEFAULT_CLASS, RULE_SOURCES, SEVERITIES, classLabel, componentLabel,
+  type AlertClass, type AlertComponent, type AlertRule, type AlertStatus, type Evaluation, type RuleSource, type Severity,
+} from '../api/types';
 import { useSession } from '../auth/session';
-import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { PauseOrResume } from '../components/Detail';
+import { ProblemBanner, StatusBadge } from '../components/Feedback';
+import { filled, FormCard, SelectField, TextField } from '../components/Form';
+import { byId, ItemTable } from '../components/ItemTable';
+import { SelectFilter } from '../components/SelectFilter';
 import { LoadMore, Shown } from '../components/Shown';
+import { localInput, when } from '../format';
+import { useI18n } from '../i18n';
+import { useAction } from '../useAction';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
-import { useI18n } from '../i18n';
 
-function toError(failure: unknown): Error {
-  return failure instanceof Error ? failure : new Error(String(failure));
-}
+const CLASSES = ALERT_CLASSES.map(({ value }) => value);
+const COMPONENTS = ALERT_COMPONENTS.map(({ value }) => value);
 
-/** The value of a datetime-local input, shifted by some minutes from now, in the browser's own time. */
-function localInput(minutesFromNow: number): string {
-  const moment = new Date(Date.now() + minutesFromNow * 60_000);
-  const local = new Date(moment.getTime() - moment.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
+/** The names of the classes and of the parts of the estate, in the language of the app. */
+function useKinds() {
+  const { label } = useI18n();
+  return {
+    classText: (value?: AlertClass) => label(classLabel(value) ?? ''),
+    componentText: (value?: AlertComponent) => label(componentLabel(value) ?? ''),
+  };
 }
 
 export function AlertsPage() {
   const { t, locale, label: optionLabel, status: statusLabel, enumValue } = useI18n();
+  const { classText, componentText } = useKinds();
   const { api } = useSession();
   const alerting = alertingApi(api);
-  const [statusFilter, setStatusFilter] = useState<AlertStatus | ''>('');
-  const [classFilter, setClassFilter] = useState<AlertClass | ''>('');
-  const [componentFilter, setComponentFilter] = useState<AlertComponent | ''>('');
+  const [statusFilter, setStatusFilter] = useState<AlertStatus>();
+  const [classFilter, setClassFilter] = useState<AlertClass>();
+  const [componentFilter, setComponentFilter] = useState<AlertComponent>();
   const [creating, setCreating] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation>();
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
 
   const rules = useAsync(() => alerting.rules(), []);
-  const alerts = useList((part) => alerting.alerts({ status: statusFilter || undefined, alertClass: classFilter || undefined, component: componentFilter || undefined }, part), [statusFilter, classFilter, componentFilter]);
+  const alerts = useList((part) => alerting.alerts({ status: statusFilter, alertClass: classFilter, component: componentFilter }, part), [statusFilter, classFilter, componentFilter]);
   const windows = useAsync(() => alerting.windows(), []);
+  const { run, busy, error } = useAction(() => { rules.reload(); alerts.reload(); windows.reload(); });
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await action();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-      rules.reload();
-      alerts.reload();
-      windows.reload();
-    }
-  }
-
+  const nothing = <span className="muted">-</span>;
   const ruleName = (id: string) => rules.data?.find((rule) => rule.id === id)?.name ?? id;
-  const checkLabel = (id?: string) => (id ? <code>{id}</code> : t('alerts.everyCheckLower'));
   /** The class and, when the rule or the alert says one, the part of the estate: "Capacity / Storage". */
   const kind = (alertClass?: AlertClass, component?: AlertComponent) => (alertClass || component
-    ? <>{optionLabel(classLabel(alertClass) ?? '') || <span className="muted">-</span>}{component ? <span className="muted"> / {optionLabel(componentLabel(component) ?? '')}</span> : null}</>
-    : <span className="muted">-</span>);
+    ? <>{classText(alertClass) || nothing}{component ? <span className="muted"> / {componentText(component)}</span> : null}</>
+    : nothing);
   const noun = (source?: RuleSource) => RULE_SOURCES.find((s) => s.value === source)?.noun ?? 'check';
   const coversLabel = (rule: AlertRule) => (rule.checkId
     ? <><code>{rule.checkId}</code>{rule.source && rule.source !== 'HEALTH_CHECK' ? <span className="muted"> ({optionLabel(noun(rule.source))})</span> : null}</>
@@ -74,99 +69,59 @@ export function AlertsPage() {
       </div>
       <p className="muted">{t('alerts.intro')}</p>
       {evaluation && <p role="status">{t('alerts.evaluation', { opened: evaluation.opened, resolved: evaluation.resolved, incidents: evaluation.incidentsOpened, reopened: evaluation.reopened, notified: evaluation.notified })}</p>}
-      <ProblemBanner error={actionError} />
+      <ProblemBanner error={error} />
       {creating && <NewRuleForm onCancel={() => setCreating(false)} onCreated={() => { setCreating(false); rules.reload(); }} />}
       {planning && <NewWindowForm onCancel={() => setPlanning(false)} onCreated={() => { setPlanning(false); windows.reload(); }} />}
 
       <h2>{t('alerts.rules')}</h2>
       <p className="muted">{t('alerts.rulesNote')}</p>
       <ProblemBanner error={rules.error} />
-      {rules.data?.length === 0 && !rules.loading ? <Empty>{t('alerts.noRules')}</Empty> : (
-        <table aria-label={t('alerts.rules')}>
-          <thead><tr><th>{t('alerts.rule')}</th><th>{t('alerts.covers')}</th><th>{t('alerts.class')}</th><th>{t('itsm.impact')}</th><th>{t('itsm.urgency')}</th><th>{t('alerts.tells')}</th><th>{t('alerts.escalates')}</th><th>{t('alerts.reopensWithin')}</th><th>{t('common.status')}</th><th /></tr></thead>
-          <tbody>
-            {rules.data?.map((rule: AlertRule) => (
-              <tr key={rule.id}>
-                <td>{rule.name}</td>
-                <td>{coversLabel(rule)}</td>
-                <td>{kind(rule.alertClass, rule.component)}</td>
-                <td>{enumValue(rule.impact)}</td>
-                <td>{enumValue(rule.urgency)}</td>
-                <td>{rule.notifyTarget ? <code>{rule.notifyTarget}</code> : <span className="muted">-</span>}</td>
-                <td>{rule.escalateTarget ? <><code>{rule.escalateTarget}</code> {t('alerts.afterMinutes', { minutes: rule.escalateAfterMinutes ?? '' })}</> : <span className="muted">-</span>}</td>
-                <td>{rule.reopenWithinMinutes > 0 ? t('common.minutes', { count: rule.reopenWithinMinutes }) : t('integrations.never')}</td>
-                <td><StatusBadge status={rule.status} /></td>
-                <td>
-                  {rule.status === 'ACTIVE'
-                    ? <button type="button" disabled={busy} onClick={() => void run(() => alerting.controlRule(rule.id, 'pause'))}>{t('ops.pause')}</button>
-                    : <button type="button" disabled={busy} onClick={() => void run(() => alerting.controlRule(rule.id, 'resume'))}>{t('ops.resume')}</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <ItemTable label={t('alerts.rules')} items={rules.data} empty={t('alerts.noRules')} loading={rules.loading} rowKey={byId} columns={[
+        { head: t('alerts.rule'), cell: (rule) => rule.name },
+        { head: t('alerts.covers'), cell: coversLabel },
+        { head: t('alerts.class'), cell: (rule) => kind(rule.alertClass, rule.component) },
+        { head: t('itsm.impact'), cell: (rule) => enumValue(rule.impact) },
+        { head: t('itsm.urgency'), cell: (rule) => enumValue(rule.urgency) },
+        { head: t('alerts.tells'), cell: (rule) => rule.notifyTarget ? <code>{rule.notifyTarget}</code> : nothing },
+        { head: t('alerts.escalates'), cell: (rule) => rule.escalateTarget ? <><code>{rule.escalateTarget}</code> {t('alerts.afterMinutes', { minutes: rule.escalateAfterMinutes ?? '' })}</> : nothing },
+        { head: t('alerts.reopensWithin'), cell: (rule) => rule.reopenWithinMinutes > 0 ? t('common.minutes', { count: rule.reopenWithinMinutes }) : t('integrations.never') },
+        { head: t('common.status'), cell: (rule) => <StatusBadge status={rule.status} /> },
+        { cell: (rule) => <PauseOrResume status={rule.status} busy={busy} onControl={(step) => void run(() => alerting.controlRule(rule.id, step))} /> },
+      ]} />
 
       <h2>{t('alerts.windows')}</h2>
       <p className="muted">{t('alerts.windowsNote')}</p>
       <ProblemBanner error={windows.error} />
-      {windows.data?.length === 0 && !windows.loading ? <Empty>{t('alerts.noWindows')}</Empty> : (
-        <table aria-label={t('alerts.windows')}>
-          <thead><tr><th>{t('alerts.window')}</th><th>{t('alerts.covers')}</th><th>{t('alerts.from')}</th><th>{t('alerts.until')}</th><th>{t('common.status')}</th><th /></tr></thead>
-          <tbody>
-            {windows.data?.map((window: MaintenanceWindow) => (
-              <tr key={window.id}>
-                <td>{window.name}</td>
-                <td>{checkLabel(window.checkId)}</td>
-                <td>{new Date(window.startsAt).toLocaleString(locale)}</td>
-                <td>{new Date(window.endsAt).toLocaleString(locale)}</td>
-                <td><StatusBadge status={window.status} /></td>
-                <td>{window.status === 'ACTIVE' && <button type="button" disabled={busy} onClick={() => void run(() => alerting.cancelWindow(window.id))}>{t('alerts.cancelWindow')}</button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <ItemTable label={t('alerts.windows')} items={windows.data} empty={t('alerts.noWindows')} loading={windows.loading} rowKey={byId} columns={[
+        { head: t('alerts.window'), cell: (window) => window.name },
+        { head: t('alerts.covers'), cell: (window) => window.checkId ? <code>{window.checkId}</code> : t('alerts.everyCheckLower') },
+        { head: t('alerts.from'), cell: (window) => when(window.startsAt, locale) },
+        { head: t('alerts.until'), cell: (window) => when(window.endsAt, locale) },
+        { head: t('common.status'), cell: (window) => <StatusBadge status={window.status} /> },
+        { cell: (window) => window.status === 'ACTIVE' && <button type="button" disabled={busy} onClick={() => void run(() => alerting.cancelWindow(window.id))}>{t('alerts.cancelWindow')}</button> },
+      ]} />
 
       <h2>{t('nav.alerts')}</h2>
       <div className="filters">
-        <select aria-label={t('alerts.alertStatus')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as AlertStatus | '')}>
-          <option value="">{t('alerts.openResolved')}</option>
-          {ALERT_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-        </select>
-        <select aria-label={t('alerts.alertClass')} value={classFilter} onChange={(e) => setClassFilter(e.target.value as AlertClass | '')}>
-          <option value="">{t('alerts.anyClass')}</option>
-          {ALERT_CLASSES.map((c) => <option key={c.value} value={c.value}>{optionLabel(c.label)}</option>)}
-        </select>
-        <select aria-label={t('alerts.alertComponent')} value={componentFilter} onChange={(e) => setComponentFilter(e.target.value as AlertComponent | '')}>
-          <option value="">{t('alerts.anyComponent')}</option>
-          {ALERT_COMPONENTS.map((c) => <option key={c.value} value={c.value}>{optionLabel(c.label)}</option>)}
-        </select>
+        <SelectFilter label={t('alerts.alertStatus')} any={t('alerts.openResolved')} options={ALERT_STATUSES} text={statusLabel} value={statusFilter} onChange={setStatusFilter} />
+        <SelectFilter label={t('alerts.alertClass')} any={t('alerts.anyClass')} options={CLASSES} text={classText} value={classFilter} onChange={setClassFilter} />
+        <SelectFilter label={t('alerts.alertComponent')} any={t('alerts.anyComponent')} options={COMPONENTS} text={componentText} value={componentFilter} onChange={setComponentFilter} />
         <Shown list={alerts} />
       </div>
       <ProblemBanner error={alerts.error} />
-      {alerts.data?.length === 0 && !alerts.loading ? <Empty>{t('alerts.noAlerts')}</Empty> : (
-        <table aria-label={t('nav.alerts')}>
-          <thead><tr><th>{t('health.check')}</th><th>{t('alerts.class')}</th><th>{t('common.status')}</th><th>{t('itsm.opened')}</th><th>{t('alerts.resolved')}</th><th>{t('alerts.why')}</th><th>{t('incidents.one')}</th><th>{t('alerts.rule')}</th><th>{t('alerts.notices')}</th></tr></thead>
-          <tbody>
-            {alerts.data?.map((alert: Alert) => (
-              <tr key={alert.id}>
-                <td>{alert.checkName}</td>
-                <td>{kind(alert.alertClass, alert.component)}</td>
-                <td><StatusBadge status={alert.status} />{alert.reopenCount > 0 && <span className="muted"> {t('alerts.reopenedTimes', { count: alert.reopenCount })}</span>}</td>
-                <td>{new Date(alert.openedAt).toLocaleString(locale)}</td>
-                <td>{alert.resolvedAt ? new Date(alert.resolvedAt).toLocaleString(locale) : <span className="muted">-</span>}</td>
-                <td>{alert.lastError ?? <span className="muted">-</span>}</td>
-                <td>{alert.incidentId ? <code>{alert.incidentId}</code> : <span className="field-error">{alert.problem ?? t('health.notYet')}</span>}</td>
-                <td>{ruleName(alert.ruleId)}</td>
-                <td>{alert.notices.length === 0 ? <span className="muted">-</span> : alert.notices.map((notice) => (
-                  <div key={notice.notice} title={notice.lastError}>{notice.notice} {notice.sentAt ? t('alerts.sent') : t('alerts.failed', { attempts: notice.attempts })}</div>
-                ))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <ItemTable label={t('nav.alerts')} items={alerts.data} empty={t('alerts.noAlerts')} loading={alerts.loading} rowKey={byId} columns={[
+        { head: t('health.check'), cell: (alert) => alert.checkName },
+        { head: t('alerts.class'), cell: (alert) => kind(alert.alertClass, alert.component) },
+        { head: t('common.status'), cell: (alert) => <><StatusBadge status={alert.status} />{alert.reopenCount > 0 && <span className="muted"> {t('alerts.reopenedTimes', { count: alert.reopenCount })}</span>}</> },
+        { head: t('itsm.opened'), cell: (alert) => when(alert.openedAt, locale) },
+        { head: t('alerts.resolved'), cell: (alert) => when(alert.resolvedAt, locale) ?? nothing },
+        { head: t('alerts.why'), cell: (alert) => alert.lastError ?? nothing },
+        { head: t('incidents.one'), cell: (alert) => alert.incidentId ? <code>{alert.incidentId}</code> : <span className="field-error">{alert.problem ?? t('health.notYet')}</span> },
+        { head: t('alerts.rule'), cell: (alert) => ruleName(alert.ruleId) },
+        { head: t('alerts.notices'), cell: (alert) => alert.notices.length === 0 ? nothing : alert.notices.map((notice) => (
+          <div key={notice.notice} title={notice.lastError}>{notice.notice} {notice.sentAt ? t('alerts.sent') : t('alerts.failed', { attempts: notice.attempts })}</div>
+        )) },
+      ]} />
       <LoadMore list={alerts} />
     </section>
   );
@@ -174,6 +129,7 @@ export function AlertsPage() {
 
 function NewRuleForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
   const { t, label: optionLabel, status: statusLabel } = useI18n();
+  const { classText, componentText } = useKinds();
   const { api } = useSession();
   const [source, setSource] = useState<RuleSource>('HEALTH_CHECK');
   const checks = useAsync<{ id: string; name: string }[]>(() => {
@@ -198,80 +154,43 @@ function NewRuleForm({ onCreated, onCancel }: { onCreated: () => void; onCancel:
   const [escalateTarget, setEscalateTarget] = useState('');
   const [escalateAfter, setEscalateAfter] = useState('15');
   const [reopenWithin, setReopenWithin] = useState('30');
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const ready = name.trim() !== '' && requesterId.trim() !== '';
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await alertingApi(api).createRule({
-        name: name.trim(), source: source === 'HEALTH_CHECK' ? undefined : source, checkId: checkId || undefined, impact, urgency, requesterId: requesterId.trim(),
-        notifyTarget: notifyTarget.trim() || undefined,
-        escalateTarget: escalateTarget.trim() || undefined,
-        escalateAfterMinutes: escalateTarget.trim() ? Number(escalateAfter) : undefined,
-        reopenWithinMinutes: Number(reopenWithin),
-        alertClass: alertClass || undefined,
-        component: component || undefined,
-      });
-      onCreated();
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => {
+    await alertingApi(api).createRule({
+      name: name.trim(), source: source === 'HEALTH_CHECK' ? undefined : source, checkId: checkId || undefined, impact, urgency, requesterId: requesterId.trim(),
+      notifyTarget: notifyTarget.trim() || undefined,
+      escalateTarget: escalateTarget.trim() || undefined,
+      escalateAfterMinutes: escalateTarget.trim() ? Number(escalateAfter) : undefined,
+      reopenWithinMinutes: Number(reopenWithin),
+      alertClass: alertClass || undefined,
+      component: component || undefined,
+    });
+    onCreated();
+  };
 
   return (
-    <form className="card form" aria-label={t('alerts.newRule')} onSubmit={submit}>
-      <h2>{t('alerts.newRule')}</h2>
-      <label>{t('common.name')}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-      <label>{t('alerts.watches')}
-        <select value={source} onChange={(e) => { setSource(e.target.value as RuleSource); setCheckId(''); }}>
-          {RULE_SOURCES.map((s) => <option key={s.value} value={s.value}>{optionLabel(s.label)}</option>)}
-        </select>
-      </label>
+    <FormCard label={t('alerts.newRule')} submitLabel={t('alerts.createRule')} ready={filled(name, requesterId)} onSubmit={create} onCancel={onCancel}>
+      <TextField label={t('common.name')} value={name} onChange={setName} maxLength={80} />
+      <SelectField label={t('alerts.watches')} value={source} onChange={(next) => { setSource(next); setCheckId(''); }} options={RULE_SOURCES.map((s) => s.value)} text={(value) => optionLabel(RULE_SOURCES.find((s) => s.value === value)?.label ?? value)} />
       <label>{t('alerts.covers')}
         <select value={checkId} onChange={(e) => setCheckId(e.target.value)}>
           <option value="">{t('alerts.everyNoun', { noun: optionLabel(RULE_SOURCES.find((s) => s.value === source)?.noun ?? 'check') })}</option>
           {checks.data?.map((check) => <option key={check.id} value={check.id}>{check.name}</option>)}
         </select>
       </label>
-      <label>{t('itsm.impact')}
-        <select value={impact} onChange={(e) => setImpact(e.target.value as Severity)}>{SEVERITIES.map((v) => <option key={v} value={v}>{statusLabel(v)}</option>)}</select>
-      </label>
-      <label>{t('itsm.urgency')}
-        <select value={urgency} onChange={(e) => setUrgency(e.target.value as Severity)}>{SEVERITIES.map((v) => <option key={v} value={v}>{statusLabel(v)}</option>)}</select>
-      </label>
-      <label>{t('alerts.class')}
-        <select value={alertClass} onChange={(e) => setAlertClass(e.target.value as AlertClass | '')}>
-          <option value="">{t('alerts.sameAsWatched', { class: optionLabel(classLabel(DEFAULT_CLASS[source]) ?? '') })}</option>
-          {ALERT_CLASSES.map((c) => <option key={c.value} value={c.value}>{optionLabel(c.label)}</option>)}
-        </select>
-      </label>
-      <label>{t('alerts.component')}
-        <select value={component} onChange={(e) => setComponent(e.target.value as AlertComponent | '')}>
-          <option value="">{t('alerts.notSaid')}</option>
-          {ALERT_COMPONENTS.map((c) => <option key={c.value} value={c.value}>{optionLabel(c.label)}</option>)}
-        </select>
-      </label>
-      <label>{t('alerts.requesterInput')}<input value={requesterId} onChange={(e) => setRequesterId(e.target.value)} /></label>
-      <label>{t('alerts.tellInput')}<input value={notifyTarget} placeholder="THINKLAB_ALERT_HOOK_OPS" onChange={(e) => setNotifyTarget(e.target.value)} /></label>
-      <label>{t('alerts.escalateInput')}<input value={escalateTarget} placeholder="THINKLAB_ALERT_HOOK_ONCALL" onChange={(e) => setEscalateTarget(e.target.value)} /></label>
+      <SelectField label={t('itsm.impact')} value={impact} onChange={setImpact} options={SEVERITIES} text={statusLabel} />
+      <SelectField label={t('itsm.urgency')} value={urgency} onChange={setUrgency} options={SEVERITIES} text={statusLabel} />
+      <SelectField label={t('alerts.class')} value={alertClass} onChange={setAlertClass} options={CLASSES} text={classText} none={t('alerts.sameAsWatched', { class: classText(DEFAULT_CLASS[source]) })} />
+      <SelectField label={t('alerts.component')} value={component} onChange={setComponent} options={COMPONENTS} text={componentText} none={t('alerts.notSaid')} />
+      <TextField label={t('alerts.requesterInput')} value={requesterId} onChange={setRequesterId} />
+      <TextField label={t('alerts.tellInput')} value={notifyTarget} onChange={setNotifyTarget} placeholder="THINKLAB_ALERT_HOOK_OPS" />
+      <TextField label={t('alerts.escalateInput')} value={escalateTarget} onChange={setEscalateTarget} placeholder="THINKLAB_ALERT_HOOK_ONCALL" />
       {escalateTarget.trim() !== '' && (
-        <label>{t('alerts.escalateAfterInput')}<input type="number" min={1} max={1440} value={escalateAfter} onChange={(e) => setEscalateAfter(e.target.value)} /></label>
+        <TextField label={t('alerts.escalateAfterInput')} value={escalateAfter} onChange={setEscalateAfter} type="number" min={1} max={1440} />
       )}
-      <label>{t('alerts.reopenInput')}<input type="number" min={0} max={1440} value={reopenWithin} onChange={(e) => setReopenWithin(e.target.value)} /></label>
+      <TextField label={t('alerts.reopenInput')} value={reopenWithin} onChange={setReopenWithin} type="number" min={0} max={1440} />
       <p className="muted">{t('alerts.webhookNote')}</p>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.saving') : t('alerts.createRule')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    </FormCard>
   );
 }
 
@@ -283,43 +202,25 @@ function NewWindowForm({ onCreated, onCancel }: { onCreated: () => void; onCance
   const [checkId, setCheckId] = useState('');
   const [startsAt, setStartsAt] = useState(() => localInput(0));
   const [endsAt, setEndsAt] = useState(() => localInput(60));
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const ready = name.trim() !== '' && startsAt !== '' && endsAt !== '';
+  const ready = filled(name, startsAt, endsAt);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await alertingApi(api).createWindow({ name: name.trim(), checkId: checkId || undefined, startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString() });
-      onCreated();
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => {
+    await alertingApi(api).createWindow({ name: name.trim(), checkId: checkId || undefined, startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString() });
+    onCreated();
+  };
 
   return (
-    <form className="card form" aria-label={t('alerts.planWindow')} onSubmit={submit}>
-      <h2>{t('alerts.planWindow')}</h2>
-      <label>{t('common.name')}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+    <FormCard label={t('alerts.planWindow')} submitLabel={t('alerts.createWindow')} ready={ready} onSubmit={create} onCancel={onCancel}>
+      <TextField label={t('common.name')} value={name} onChange={setName} maxLength={80} />
       <label>{t('alerts.covers')}
         <select value={checkId} onChange={(e) => setCheckId(e.target.value)}>
           <option value="">{t('alerts.everyCheck')}</option>
           {checks.data?.map((check) => <option key={check.id} value={check.id}>{check.name}</option>)}
         </select>
       </label>
-      <label>{t('alerts.from')}<input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></label>
-      <label>{t('alerts.until')}<input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} /></label>
+      <TextField label={t('alerts.from')} value={startsAt} onChange={setStartsAt} type="datetime-local" />
+      <TextField label={t('alerts.until')} value={endsAt} onChange={setEndsAt} type="datetime-local" />
       <p className="muted">{t('alerts.windowNote')}</p>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.saving') : t('alerts.createWindow')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    </FormCard>
   );
 }

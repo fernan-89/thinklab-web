@@ -156,6 +156,7 @@ export interface Entitlement {
 }
 
 export type StockStatus = 'ACTIVE' | 'DISCONTINUED';
+export const STOCK_STATUSES: StockStatus[] = ['ACTIVE', 'DISCONTINUED'];
 
 export interface StockItem {
   id: string;
