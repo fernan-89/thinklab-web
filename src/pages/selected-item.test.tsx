@@ -43,9 +43,10 @@ describe('a link to one item', () => {
   });
 
   it('opens a connection, which has an address of its own beside the linked tickets', async () => {
-    const paths = openedBy('/integrations?connection=x1');
-    await waitFor(() => expect(paths()).toContain('/api/it-external-ticketing/v1/connection/x1/audit-log/retrieve'));
-    expect(paths()).not.toContain('/api/it-external-ticketing/v1/x1/retrieve');
+    const { impl, calls } = fakeFetch((r) => ({ body: r.url.pathname.endsWith('/connection/retrieve') ? [{ id: 'x1', name: 'Jira', provider: 'JIRA', status: 'ACTIVE' }] : [] }));
+    renderWithSession(<App />, impl, undefined, '/integrations?connection=x1');
+    expect(await screen.findByRole('complementary', { name: 'Connection detail' })).toBeInTheDocument();
+    expect(calls.map((call) => call.url.pathname)).not.toContain('/api/it-external-ticketing/v1/x1/retrieve');
   });
 
   it.each([['/approvals', 'All requests', 'Policies'], ['/requests', 'Requests', 'Catalog']])('on %s it opens the tab of the item, and another tab closes it', async (page, itsTab, other) => {
