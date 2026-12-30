@@ -7,7 +7,7 @@ import {
 import { useSession } from '../auth/session';
 import { PauseOrResume } from '../components/Detail';
 import { ProblemBanner, StatusBadge } from '../components/Feedback';
-import { filled, FormCard, SelectField, TextField } from '../components/Form';
+import { byName, filled, FormCard, SelectField, TextField } from '../components/Form';
 import { byId, ItemTable } from '../components/ItemTable';
 import { SelectFilter } from '../components/SelectFilter';
 import { LoadMore, Shown } from '../components/Shown';
@@ -172,12 +172,7 @@ function NewRuleForm({ onCreated, onCancel }: { onCreated: () => void; onCancel:
     <FormCard label={t('alerts.newRule')} submitLabel={t('alerts.createRule')} ready={filled(name, requesterId)} onSubmit={create} onCancel={onCancel}>
       <TextField label={t('common.name')} value={name} onChange={setName} maxLength={80} />
       <SelectField label={t('alerts.watches')} value={source} onChange={(next) => { setSource(next); setCheckId(''); }} options={RULE_SOURCES.map((s) => s.value)} text={(value) => optionLabel(RULE_SOURCES.find((s) => s.value === value)?.label ?? value)} />
-      <label>{t('alerts.covers')}
-        <select value={checkId} onChange={(e) => setCheckId(e.target.value)}>
-          <option value="">{t('alerts.everyNoun', { noun: optionLabel(RULE_SOURCES.find((s) => s.value === source)?.noun ?? 'check') })}</option>
-          {checks.data?.map((check) => <option key={check.id} value={check.id}>{check.name}</option>)}
-        </select>
-      </label>
+      <SelectField label={t('alerts.covers')} value={checkId} onChange={setCheckId} {...byName(checks.data)} none={t('alerts.everyNoun', { noun: optionLabel(RULE_SOURCES.find((s) => s.value === source)?.noun ?? 'check') })} />
       <SelectField label={t('itsm.impact')} value={impact} onChange={setImpact} options={SEVERITIES} text={statusLabel} />
       <SelectField label={t('itsm.urgency')} value={urgency} onChange={setUrgency} options={SEVERITIES} text={statusLabel} />
       <SelectField label={t('alerts.class')} value={alertClass} onChange={setAlertClass} options={CLASSES} text={classText} none={t('alerts.sameAsWatched', { class: classText(DEFAULT_CLASS[source]) })} />
@@ -212,12 +207,7 @@ function NewWindowForm({ onCreated, onCancel }: { onCreated: () => void; onCance
   return (
     <FormCard label={t('alerts.planWindow')} submitLabel={t('alerts.createWindow')} ready={ready} onSubmit={create} onCancel={onCancel}>
       <TextField label={t('common.name')} value={name} onChange={setName} maxLength={80} />
-      <label>{t('alerts.covers')}
-        <select value={checkId} onChange={(e) => setCheckId(e.target.value)}>
-          <option value="">{t('alerts.everyCheck')}</option>
-          {checks.data?.map((check) => <option key={check.id} value={check.id}>{check.name}</option>)}
-        </select>
-      </label>
+      <SelectField label={t('alerts.covers')} value={checkId} onChange={setCheckId} {...byName(checks.data)} none={t('alerts.everyCheck')} />
       <TextField label={t('alerts.from')} value={startsAt} onChange={setStartsAt} type="datetime-local" />
       <TextField label={t('alerts.until')} value={endsAt} onChange={setEndsAt} type="datetime-local" />
       <p className="muted">{t('alerts.windowNote')}</p>

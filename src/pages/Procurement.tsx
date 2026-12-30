@@ -1,50 +1,45 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { procurementApi } from '../api/services';
 import {
   COST_CURRENCIES, LINE_CATEGORIES, ORDER_FULFILMENTS, ORDER_STATUSES,
-  type ApprovalBand, type AuditEntry, type CostCurrency, type LineCategory, type OrderFulfilment, type OrderReceipt, type OrderStatus, type PurchaseOrder,
+  type AuditEntry, type CostCurrency, type LineCategory, type OrderFulfilment, type OrderReceipt, type OrderStatus, type PurchaseOrder,
 } from '../api/types';
 import { useSession } from '../auth/session';
-import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AuditTrail, DetailPanel, type DetailProps } from '../components/Detail';
+import { ProblemBanner, StatusBadge } from '../components/Feedback';
+import { byName, CheckField, filled, FormCard, SelectField, TextField, type CreateProps } from '../components/Form';
+import { byId, ItemTable } from '../components/ItemTable';
+import { Tiles } from '../components/RegisterPage';
+import { SelectFilter } from '../components/SelectFilter';
 import { Shown } from '../components/Shown';
+import { when } from '../format';
+import { useI18n } from '../i18n';
+import { useAction } from '../useAction';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
 import { useSelectedItem } from '../useSelectedItem';
-import { useI18n } from '../i18n';
 
-function toError(failure: unknown): Error {
-  return failure instanceof Error ? failure : new Error(String(failure));
-}
-
-const when = (value: string | undefined, locale: string) => (value ? new Date(value).toLocaleString(locale) : undefined);
 const money = (value: number, currency: string) => `${value.toFixed(2)} ${currency}`;
 
 export function ProcurementPage() {
   const { t, enumValue, status: statusLabel } = useI18n();
   const { api } = useSession();
   const orders = procurementApi(api);
-  const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('');
-  const [currencyFilter, setCurrencyFilter] = useState<CostCurrency | ''>('');
-  const [fulfilmentFilter, setFulfilmentFilter] = useState<OrderFulfilment | ''>('');
+  const [statusFilter, setStatusFilter] = useState<OrderStatus>();
+  const [currencyFilter, setCurrencyFilter] = useState<CostCurrency>();
+  const [fulfilmentFilter, setFulfilmentFilter] = useState<OrderFulfilment>();
   const [lateOnly, setLateOnly] = useState(false);
   const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const summary = useAsync(() => orders.summary(), []);
   const list = useList(
-    () => orders.list({ status: statusFilter || undefined, currency: currencyFilter || undefined, fulfilment: fulfilmentFilter || undefined, late: lateOnly }),
+    () => orders.list({ status: statusFilter, currency: currencyFilter, fulfilment: fulfilmentFilter, late: lateOnly }),
     [statusFilter, currencyFilter, fulfilmentFilter, lateOnly],
   );
   const reloadAll = () => { list.reload(); summary.reload(); };
   const counted = summary.data;
   const inStatus = (status: OrderStatus) => counted && (counted.byStatus[status] ?? 0);
-  const tiles: [string, number | undefined][] = [
-    [t('procurement.late'), counted?.late],
-    [t('procurement.waiting'), inStatus('PENDING_APPROVAL')],
-    [t('procurement.approvedNotPlaced'), inStatus('APPROVED')],
-    [t('procurement.placed'), inStatus('ORDERED')],
-    [t('common.total'), counted?.total],
-  ];
 
   return (
     <section>
@@ -53,48 +48,32 @@ export function ProcurementPage() {
         <button type="button" className="primary" onClick={() => setCreating(true)} disabled={creating}>{t('procurement.new')}</button>
       </div>
       <p className="muted">{t('procurement.intro')}</p>
-      <div className="tiles" aria-label={t('ops.summary')}>
-        {tiles.map(([label, value]) => (
-          <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
-        ))}
-      </div>
+      <Tiles tiles={[
+        [t('procurement.late'), counted?.late],
+        [t('procurement.waiting'), inStatus('PENDING_APPROVAL')],
+        [t('procurement.approvedNotPlaced'), inStatus('APPROVED')],
+        [t('procurement.placed'), inStatus('ORDERED')],
+        [t('common.total'), counted?.total],
+      ]} />
       <ProblemBanner error={summary.error} />
       <ApprovalBands />
       {creating && <NewOrderForm onCancel={() => setCreating(false)} onCreated={(order) => { setCreating(false); setSelectedId(order.id); reloadAll(); }} />}
       <div className="filters">
-        <select aria-label={t('common.status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as OrderStatus | '')}>
-          <option value="">{t('patches.anyStatus')}</option>
-          {ORDER_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-        </select>
-        <select aria-label={t('procurement.currency')} value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value as CostCurrency | '')}>
-          <option value="">{t('procurement.anyCurrency')}</option>
-          {COST_CURRENCIES.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <select aria-label={t('procurement.received')} value={fulfilmentFilter} onChange={(e) => setFulfilmentFilter(e.target.value as OrderFulfilment | '')}>
-          <option value="">{t('procurement.anyReceiving')}</option>
-          {ORDER_FULFILMENTS.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
-        </select>
-        <label className="inline"><input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} /> {t('procurement.lateOnly')}</label>
+        <SelectFilter label={t('common.status')} any={t('patches.anyStatus')} options={ORDER_STATUSES} text={statusLabel} value={statusFilter} onChange={setStatusFilter} />
+        <SelectFilter label={t('procurement.currency')} any={t('procurement.anyCurrency')} options={COST_CURRENCIES} value={currencyFilter} onChange={setCurrencyFilter} />
+        <SelectFilter label={t('procurement.received')} any={t('procurement.anyReceiving')} options={ORDER_FULFILMENTS} text={enumValue} value={fulfilmentFilter} onChange={setFulfilmentFilter} />
+        <CheckField label={t('procurement.lateOnly')} checked={lateOnly} onChange={setLateOnly} />
         <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
-        {list.data?.length === 0 && !list.loading ? <Empty>{t('procurement.noOrders')}</Empty> : (
-          <table aria-label={t('procurement.orders')}>
-            <thead><tr><th>{t('vendors.reference')}</th><th>{t('common.status')}</th><th>{t('common.total')}</th><th>{t('procurement.received')}</th><th>{t('procurement.expected')}</th></tr></thead>
-            <tbody>
-              {list.data?.map((order) => (
-                <tr key={order.id} className={order.id === selectedId ? 'selected' : undefined}>
-                  <td><button type="button" className="link" onClick={() => setSelectedId(order.id)}>{order.reference}</button></td>
-                  <td><StatusBadge status={order.status} /></td>
-                  <td>{money(order.total, order.currency)}</td>
-                  <td>{order.fulfilment === 'NOT_ORDERED' ? <span className="muted">-</span> : <StatusBadge status={order.fulfilment} />}{order.late && <> <StatusBadge status="LATE" /></>}</td>
-                  <td>{order.expectedOn ?? <span className="muted">-</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <ItemTable label={t('procurement.orders')} items={list.data} empty={t('procurement.noOrders')} loading={list.loading} rowKey={byId} openId={selectedId} onOpen={setSelectedId} columns={[
+          { head: t('vendors.reference'), cell: (order) => order.reference },
+          { head: t('common.status'), cell: (order) => <StatusBadge status={order.status} /> },
+          { head: t('common.total'), cell: (order) => money(order.total, order.currency) },
+          { head: t('procurement.received'), cell: (order) => <>{order.fulfilment === 'NOT_ORDERED' ? <span className="muted">-</span> : <StatusBadge status={order.fulfilment} />}{order.late && <> <StatusBadge status="LATE" /></>}</> },
+          { head: t('procurement.expected'), cell: (order) => order.expectedOn ?? <span className="muted">-</span> },
+        ]} />
         {selectedId && <OrderDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={reloadAll} />}
       </div>
     </section>
@@ -112,22 +91,8 @@ function ApprovalBands() {
   const [currency, setCurrency] = useState<CostCurrency>('BRL');
   const [fromAmount, setFromAmount] = useState('0');
   const [policyId, setPolicyId] = useState('');
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const ready = fromAmount.trim() !== '' && policyId.trim() !== '';
-
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await action();
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-      bands.reload();
-    }
-  }
+  const { run, busy, error } = useAction(() => bands.reload());
+  const ready = filled(fromAmount, policyId);
 
   return (
     <section className="card" aria-label={t('procurement.bands')}>
@@ -138,27 +103,18 @@ function ApprovalBands() {
         <div className="banner" role="status">{t('procurement.noBand')}</div>
       )}
       {bands.data && bands.data.length > 0 && (
-        <table aria-label={t('procurement.bandsAria')}>
-          <thead><tr><th>{t('procurement.currency')}</th><th>{t('alerts.from')}</th><th>{t('ops.policy')}</th><th>{t('procurement.madeBy')}</th><th /></tr></thead>
-          <tbody>
-            {bands.data.map((band: ApprovalBand) => (
-              <tr key={band.id}>
-                <td>{band.currency}</td>
-                <td>{money(band.fromAmount, band.currency)}</td>
-                <td className="code">{band.policyId}</td>
-                <td>{band.createdBy}</td>
-                <td><button type="button" disabled={busy} onClick={() => void run(() => procurementApi(api).retireBand(band.id))}>{t('procurement.retireBand', { currency: band.currency, amount: band.fromAmount.toFixed(2) })}</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ItemTable label={t('procurement.bandsAria')} items={bands.data} rowKey={byId} columns={[
+          { head: t('procurement.currency'), cell: (band) => band.currency },
+          { head: t('alerts.from'), cell: (band) => money(band.fromAmount, band.currency) },
+          { head: t('ops.policy'), cell: (band) => band.policyId, className: 'code' },
+          { head: t('procurement.madeBy'), cell: (band) => band.createdBy },
+          { cell: (band) => <button type="button" disabled={busy} onClick={() => void run(() => procurementApi(api).retireBand(band.id))}>{t('procurement.retireBand', { currency: band.currency, amount: band.fromAmount.toFixed(2) })}</button> },
+        ]} />
       )}
       <form className="form" aria-label={t('procurement.newBand')} onSubmit={(e) => { e.preventDefault(); if (ready) void run(() => procurementApi(api).createBand({ currency, fromAmount: Number(fromAmount), policyId: policyId.trim() })); }}>
-        <label>{t('procurement.bandCurrency')}
-          <select value={currency} onChange={(e) => setCurrency(e.target.value as CostCurrency)}>{COST_CURRENCIES.map((value) => <option key={value} value={value}>{value}</option>)}</select>
-        </label>
-        <label>{t('procurement.fromAmount')}<input inputMode="decimal" value={fromAmount} onChange={(e) => setFromAmount(e.target.value)} /></label>
-        <label>{t('procurement.policyId')}<input value={policyId} onChange={(e) => setPolicyId(e.target.value)} /></label>
+        <SelectField label={t('procurement.bandCurrency')} value={currency} onChange={setCurrency} options={COST_CURRENCIES} />
+        <TextField label={t('procurement.fromAmount')} value={fromAmount} onChange={setFromAmount} inputMode="decimal" />
+        <TextField label={t('procurement.policyId')} value={policyId} onChange={setPolicyId} />
         <ProblemBanner error={error} />
         <div className="actions"><button type="submit" className="primary" disabled={!ready || busy}>{t('procurement.makeBand')}</button></div>
       </form>
@@ -169,7 +125,7 @@ function ApprovalBands() {
 interface LineDraft { category: LineCategory; item: string; quantity: string; unitPrice: string }
 const emptyLine = (): LineDraft => ({ category: 'HARDWARE', item: '', quantity: '1', unitPrice: '' });
 
-function NewOrderForm({ onCreated, onCancel }: { onCreated: (order: PurchaseOrder) => void; onCancel: () => void }) {
+function NewOrderForm({ onCreated, onCancel }: CreateProps<PurchaseOrder>) {
   const { t, enumValue } = useI18n();
   const { api, session } = useSession();
   const [reference, setReference] = useState('');
@@ -178,38 +134,21 @@ function NewOrderForm({ onCreated, onCancel }: { onCreated: (order: PurchaseOrde
   const [currency, setCurrency] = useState<CostCurrency>('BRL');
   const [expectedOn, setExpectedOn] = useState('');
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const ready = reference.trim() !== '' && vendorId.trim() !== '' && requesterId.trim() !== '' && lines.every((line) => line.item.trim() !== '' && line.quantity.trim() !== '' && line.unitPrice.trim() !== '');
+  const ready = filled(reference, vendorId, requesterId) && lines.every((line) => filled(line.item, line.quantity, line.unitPrice));
   const setLine = (index: number, change: Partial<LineDraft>) => setLines(lines.map((line, i) => (i === index ? { ...line, ...change } : line)));
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      onCreated(await procurementApi(api).create({
-        reference: reference.trim(), vendorId: vendorId.trim(), requesterId: requesterId.trim(), currency, expectedOn: expectedOn || undefined,
-        lines: lines.map((line) => ({ category: line.category, item: line.item.trim(), quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })),
-      }));
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => onCreated(await procurementApi(api).create({
+    reference: reference.trim(), vendorId: vendorId.trim(), requesterId: requesterId.trim(), currency, expectedOn: expectedOn || undefined,
+    lines: lines.map((line) => ({ category: line.category, item: line.item.trim(), quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })),
+  }));
 
   return (
-    <form className="card form" aria-label={t('procurement.new')} onSubmit={submit}>
-      <h2>{t('procurement.newOrder')}</h2>
-      <label>{t('vendors.reference')}<input value={reference} maxLength={40} onChange={(e) => setReference(e.target.value)} /></label>
-      <label>{t('procurement.vendorId')}<input value={vendorId} onChange={(e) => setVendorId(e.target.value)} /></label>
-      <label>{t('procurement.requesterId')}<input value={requesterId} onChange={(e) => setRequesterId(e.target.value)} /></label>
-      <label>{t('procurement.currency')}
-        <select value={currency} onChange={(e) => setCurrency(e.target.value as CostCurrency)}>{COST_CURRENCIES.map((value) => <option key={value} value={value}>{value}</option>)}</select>
-      </label>
-      <label>{t('procurement.expectedOn')}<input type="date" value={expectedOn} onChange={(e) => setExpectedOn(e.target.value)} /></label>
+    <FormCard label={t('procurement.new')} title={t('procurement.newOrder')} submitLabel={t('procurement.createOrder')} ready={ready} onSubmit={create} onCancel={onCancel}>
+      <TextField label={t('vendors.reference')} value={reference} onChange={setReference} maxLength={40} />
+      <TextField label={t('procurement.vendorId')} value={vendorId} onChange={setVendorId} />
+      <TextField label={t('procurement.requesterId')} value={requesterId} onChange={setRequesterId} />
+      <SelectField label={t('procurement.currency')} value={currency} onChange={setCurrency} options={COST_CURRENCIES} />
+      <TextField label={t('procurement.expectedOn')} value={expectedOn} onChange={setExpectedOn} type="date" />
       <h3>{t('procurement.lines')}</h3>
       {lines.map((line, index) => (
         <fieldset key={index} className="line" aria-label={t('procurement.lineN', { n: index + 1 })}>
@@ -223,16 +162,11 @@ function NewOrderForm({ onCreated, onCancel }: { onCreated: (order: PurchaseOrde
         </fieldset>
       ))}
       <button type="button" onClick={() => setLines([...lines, emptyLine()])} disabled={lines.length >= 50}>{t('procurement.addLine')}</button>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.saving') : t('procurement.createOrder')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    </FormCard>
   );
 }
 
-function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function OrderDetail({ id, onClose, onChanged }: DetailProps) {
   const { t, locale, enumValue } = useI18n();
   const { api } = useSession();
   const orders = procurementApi(api);
@@ -240,35 +174,15 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
     const [order, receipts, trail] = await Promise.all([orders.retrieve(id), orders.receipts(id), orders.auditLog(id)]);
     return { order, receipts, trail };
   }, [id]);
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
+  const { run, busy, error } = useAction(() => { detail.reload(); onChanged(); });
   const [approverId, setApproverId] = useState('');
   const [lineNo, setLineNo] = useState('1');
   const [deliveryRef, setDeliveryRef] = useState('');
   const [quantity, setQuantity] = useState('');
   const order = detail.data?.order;
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await action();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-      detail.reload();
-      onChanged();
-    }
-  }
-
   return (
-    <aside className="detail" aria-label={t('procurement.detail')}>
-      <div className="detail-head">
-        <h2>{order?.reference ?? t('procurement.one')}</h2>
-        <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
-      </div>
-      <ProblemBanner error={actionError ?? detail.error} />
+    <DetailPanel label={t('procurement.detail')} title={order?.reference ?? t('procurement.one')} error={error ?? detail.error} onClose={onClose}>
       {order && (
         <>
           <p><StatusBadge status={order.status} />{order.status === 'ORDERED' && <> <StatusBadge status={order.fulfilment} /></>}{order.late && <> <StatusBadge status="LATE" /></>}</p>
@@ -280,16 +194,15 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
             {order.orderedAt && <><dt>{t('procurement.placed')}</dt><dd>{when(order.orderedAt, locale)}</dd></>}
           </dl>
           <h3>{t('procurement.lines')}</h3>
-          <table aria-label={t('procurement.lines')}>
-            <thead><tr><th>#</th><th>{t('common.category')}</th><th>{t('integrations.item')}</th><th>{t('procurement.unitPrice')}</th><th>{t('procurement.ordered')}</th><th>{t('procurement.received')}</th><th>{t('procurement.left')}</th></tr></thead>
-            <tbody>
-              {order.lines.map((line) => (
-                <tr key={line.lineNo}>
-                  <td>{line.lineNo}</td><td>{enumValue(line.category)}</td><td className="code">{line.item}</td><td>{line.unitPrice.toFixed(2)}</td><td>{line.quantity}</td><td>{line.received}</td><td>{line.remaining}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ItemTable label={t('procurement.lines')} items={order.lines} rowKey={(line) => String(line.lineNo)} columns={[
+            { head: '#', cell: (line) => line.lineNo },
+            { head: t('common.category'), cell: (line) => enumValue(line.category) },
+            { head: t('integrations.item'), cell: (line) => line.item, className: 'code' },
+            { head: t('procurement.unitPrice'), cell: (line) => line.unitPrice.toFixed(2) },
+            { head: t('procurement.ordered'), cell: (line) => line.quantity },
+            { head: t('procurement.received'), cell: (line) => line.received },
+            { head: t('procurement.left'), cell: (line) => line.remaining },
+          ]} />
           <div className="actions" aria-label={t('itsm.actions')}>
             {order.status === 'DRAFT' && <button type="button" disabled={busy || order.lines.length === 0} onClick={() => void run(() => orders.submit(id))}>{t('procurement.sendApproval')}</button>}
             {order.status === 'APPROVED' && <button type="button" disabled={busy} onClick={() => void run(() => orders.place(id))}>{t('procurement.place')}</button>}
@@ -298,47 +211,32 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
           </div>
           {order.status === 'PENDING_APPROVAL' && (
             <form className="form" aria-label={t('procurement.decision')} onSubmit={(e) => e.preventDefault()}>
-              <label>{t('procurement.approverId')}<input value={approverId} onChange={(e) => setApproverId(e.target.value)} /></label>
+              <TextField label={t('procurement.approverId')} value={approverId} onChange={setApproverId} />
               <div className="actions">
-                <button type="button" disabled={busy || approverId.trim() === ''} onClick={() => void run(() => orders.decide(id, approverId.trim(), 'APPROVE'))}>{t('requests.approve')}</button>
-                <button type="button" disabled={busy || approverId.trim() === ''} onClick={() => void run(() => orders.decide(id, approverId.trim(), 'REJECT'))}>{t('requests.reject')}</button>
+                <button type="button" disabled={busy || !filled(approverId)} onClick={() => void run(() => orders.decide(id, approverId.trim(), 'APPROVE'))}>{t('requests.approve')}</button>
+                <button type="button" disabled={busy || !filled(approverId)} onClick={() => void run(() => orders.decide(id, approverId.trim(), 'REJECT'))}>{t('requests.reject')}</button>
               </div>
             </form>
           )}
           {order.status === 'ORDERED' && (
             <form className="form" aria-label={t('procurement.receiveGoods')} onSubmit={(e) => { e.preventDefault(); void run(() => orders.receive(id, { lineNo: Number(lineNo), deliveryRef: deliveryRef.trim(), quantity: Number(quantity) }).then(() => { setDeliveryRef(''); setQuantity(''); })); }}>
-              <label>{t('procurement.line')}
-                <select value={lineNo} onChange={(e) => setLineNo(e.target.value)}>{order.lines.map((line) => <option key={line.lineNo} value={line.lineNo}>{`${line.lineNo}: ${line.item}`}</option>)}</select>
-              </label>
-              <label>{t('procurement.deliveryRef')}<input value={deliveryRef} maxLength={40} onChange={(e) => setDeliveryRef(e.target.value)} /></label>
-              <label>{t('procurement.quantityReceived')}<input inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
-              <button type="submit" className="primary" disabled={busy || deliveryRef.trim() === '' || quantity.trim() === ''}>{t('procurement.recordReceipt')}</button>
+              <SelectField label={t('procurement.line')} value={lineNo} onChange={setLineNo} {...byName(order.lines.map((line) => ({ id: String(line.lineNo), name: `${line.lineNo}: ${line.item}` })))} />
+              <TextField label={t('procurement.deliveryRef')} value={deliveryRef} onChange={setDeliveryRef} maxLength={40} />
+              <TextField label={t('procurement.quantityReceived')} value={quantity} onChange={setQuantity} inputMode="numeric" />
+              <button type="submit" className="primary" disabled={busy || !filled(deliveryRef, quantity)}>{t('procurement.recordReceipt')}</button>
             </form>
           )}
           <h3>{t('procurement.receipts')}</h3>
-          {detail.data?.receipts.length === 0 ? <Empty>{t('procurement.nothingReceived')}</Empty> : (
-            <table aria-label={t('procurement.receipts')}>
-              <thead><tr><th>{t('procurement.line')}</th><th>{t('procurement.delivery')}</th><th>{t('procurement.quantity')}</th><th>{t('audit.col.when')}</th><th>{t('ops.by')}</th></tr></thead>
-              <tbody>
-                {detail.data?.receipts.map((receipt) => (
-                  <tr key={`${receipt.lineNo}-${receipt.deliveryRef}`}>
-                    <td>{receipt.lineNo}</td><td className="code">{receipt.deliveryRef}</td><td>{receipt.quantity}</td><td>{when(receipt.receivedAt, locale)}</td><td>{receipt.reportedBy}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <h3>{t('itsm.history')}</h3>
-          <ol className="audit">
-            {detail.data?.trail.map((entry) => (
-              <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
-                <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
-              </li>
-            ))}
-          </ol>
+          <ItemTable label={t('procurement.receipts')} items={detail.data?.receipts} empty={t('procurement.nothingReceived')} rowKey={(receipt) => `${receipt.lineNo}-${receipt.deliveryRef}`} columns={[
+            { head: t('procurement.line'), cell: (receipt) => receipt.lineNo },
+            { head: t('procurement.delivery'), cell: (receipt) => receipt.deliveryRef, className: 'code' },
+            { head: t('procurement.quantity'), cell: (receipt) => receipt.quantity },
+            { head: t('audit.col.when'), cell: (receipt) => when(receipt.receivedAt, locale) },
+            { head: t('ops.by'), cell: (receipt) => receipt.reportedBy },
+          ]} />
+          <AuditTrail entries={detail.data?.trail} />
         </>
       )}
-    </aside>
+    </DetailPanel>
   );
 }
