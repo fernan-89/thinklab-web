@@ -12,6 +12,9 @@ export interface CreateProps<T> {
 /** Whether every one of these inputs has something in it. */
 export const filled = (...values: string[]) => values.every((value) => value.trim() !== '');
 
+/** The number in an input that may be left empty. */
+export const optionalNumber = (value: string): number | undefined => (filled(value) ? Number(value) : undefined);
+
 /** A form on a card: its fields, why it was refused, and the buttons to send it or to give up. It sends nothing until `ready`. */
 export function FormCard({ label, title = label, submitLabel, ready, onSubmit, onCancel, inDetail = false, children }: {
   label: string; title?: string; submitLabel: string; ready: boolean; onSubmit: () => Promise<unknown>; onCancel: () => void;
