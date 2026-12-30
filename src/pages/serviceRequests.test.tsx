@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { fakeFetch, ORG, renderWithSession, type Handler } from '../test-utils';
-import { fieldsToText, isId, parseFields, ServiceRequestsPage } from './ServiceRequests';
+import { isId } from '../ids';
+import { fieldsToText, parseFields, ServiceRequestsPage } from './ServiceRequests';
 
 beforeEach(() => sessionStorage.clear());
 

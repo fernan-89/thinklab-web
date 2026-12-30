@@ -1,26 +1,28 @@
-import { useState, type FormEvent } from 'react';
-import { ProblemError } from '../api/client';
+import { useState } from 'react';
 import { REQUEST_ACTIONS, serviceRequestApi, type CatalogItemInput, type RequestAction } from '../api/services';
 import {
   CATALOG_STATUSES, REQUEST_STATUSES,
   type AuditEntry, type CatalogField, type CatalogItem, type CatalogItemStatus, type RequestSla, type RequestStatus, type ServiceRequest,
 } from '../api/types';
 import { useSession } from '../auth/session';
-import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AuditTrail, DetailPanel, type DetailProps } from '../components/Detail';
+import { ProblemBanner, StatusBadge } from '../components/Feedback';
+import { byName, CheckField, filled, FormCard, SelectField, TextArea, TextField } from '../components/Form';
+import { byId, ItemTable } from '../components/ItemTable';
+import { SelectFilter } from '../components/SelectFilter';
 import { LoadMore, Shown } from '../components/Shown';
+import { Assignee, AssignForm, Comments, StepForm } from '../components/Ticket';
+import { ifAllowed } from '../errors';
+import { when } from '../format';
+import { useI18n } from '../i18n';
+import { isId, short } from '../ids';
+import { useAction } from '../useAction';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
-import { useI18n } from '../i18n';
 import { useSelectedItem } from '../useSelectedItem';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const isId = (value: string) => UUID.test(value);
-const short = (id: string) => id.slice(0, 8);
 const OPEN: RequestStatus[] = ['SUBMITTED', 'PENDING_APPROVAL', 'APPROVED', 'IN_FULFILMENT'];
-
-function toError(failure: unknown): Error {
-  return failure instanceof Error ? failure : new Error(String(failure));
-}
+const OVER: RequestStatus[] = ['CLOSED', 'CANCELLED', 'REJECTED'];
 
 const defaultFieldMessage = (kind: 'key' | 'label' | 'duplicate', line: number, key: string) =>
   kind === 'key'
@@ -85,14 +87,14 @@ function RequestsTab() {
   const { api, session } = useSession();
   const requests = serviceRequestApi(api);
   const me = session?.executor ?? '';
-  const [status, setStatus] = useState<RequestStatus | ''>('');
+  const [status, setStatus] = useState<RequestStatus>();
   const [openOnly, setOpenOnly] = useState(true);
   const [mine, setMine] = useState(false);
   const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const list = useList(
-    (part) => requests.list({ status: status || undefined, openOnly: openOnly && status === '', assigneeId: mine && isId(me) ? me : undefined }, part),
+    (part) => requests.list({ status, openOnly: openOnly && !status, assigneeId: mine && isId(me) ? me : undefined }, part),
     [status, openOnly, mine, me],
   );
 
@@ -110,38 +112,44 @@ function RequestsTab() {
         />
       )}
       <div className="filters">
-        <select aria-label={t('common.status')} value={status} onChange={(e) => setStatus(e.target.value as RequestStatus | '')}>
-          <option value="">{t('common.allStatuses')}</option>
-          {REQUEST_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
-        </select>
-        <label className="check"><input type="checkbox" checked={openOnly && status === ''} disabled={status !== ''} onChange={(e) => setOpenOnly(e.target.checked)} /> {t('itsm.openOnly')}</label>
-        <label className="check"><input type="checkbox" checked={mine} disabled={!isId(me)} onChange={(e) => setMine(e.target.checked)} /> {t('itsm.assignedToMe')}</label>
+        <SelectFilter label={t('common.status')} any={t('common.allStatuses')} options={REQUEST_STATUSES} text={enumValue} value={status} onChange={setStatus} />
+        <CheckField label={t('itsm.openOnly')} checked={openOnly && !status} onChange={setOpenOnly} disabled={status !== undefined} />
+        <CheckField label={t('itsm.assignedToMe')} checked={mine} onChange={setMine} disabled={!isId(me)} />
         <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
-        {list.data?.length === 0 && !list.loading ? <Empty>{t('requests.empty')}</Empty> : (
-          <table>
-            <thead><tr><th>{t('requests.one')}</th><th>{t('common.status')}</th><th>{t('incidents.sla')}</th><th>{t('itsm.assignee')}</th><th>{t('itsm.opened')}</th></tr></thead>
-            <tbody>
-              {list.data?.map((request) => (
-                <tr key={request.id} className={request.id === selectedId ? 'selected' : undefined}>
-                  <td><button type="button" className="link" onClick={() => setSelectedId(request.id)}>{request.catalogItemName}</button> <code>{request.catalogItemCode}</code></td>
-                  <td><StatusBadge status={request.status} /></td>
-                  <td><Sla sla={request.fulfilment} /></td>
-                  <td>{request.assigneeId ? <code>{short(request.assigneeId)}</code> : <span className="muted">{t('itsm.unassigned')}</span>}</td>
-                  <td>{new Date(request.createdAt).toLocaleString(locale)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <ItemTable label={t('requests.title')} items={list.data} empty={t('requests.empty')} loading={list.loading} rowKey={byId} openId={selectedId} onOpen={setSelectedId} columns={[
+          { head: t('requests.one'), cell: (request) => request.catalogItemName, aside: (request) => <code>{request.catalogItemCode}</code> },
+          { head: t('common.status'), cell: (request) => <StatusBadge status={request.status} /> },
+          { head: t('incidents.sla'), cell: (request) => <Sla sla={request.fulfilment} /> },
+          { head: t('itsm.assignee'), cell: (request) => <Assignee id={request.assigneeId} /> },
+          { head: t('itsm.opened'), cell: (request) => when(request.createdAt, locale) },
+        ]} />
         {selectedId && <RequestDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
       <LoadMore list={list} />
     </>
   );
 }
+
+/** What is asked of the person who makes a request: the questions of its catalog item. */
+function Questions({ fields, answers, onChange }: { fields: CatalogField[]; answers: Record<string, string>; onChange: (answers: Record<string, string>) => void }) {
+  const { t } = useI18n();
+  return (
+    <>
+      {fields.map((field) => (
+        <TextField key={field.key} label={`${field.label}${field.required ? '' : t('requests.optionalSuffix')}`} value={answers[field.key] ?? ''} onChange={(value) => onChange({ ...answers, [field.key]: value })} maxLength={500} />
+      ))}
+    </>
+  );
+}
+
+const answered = (fields: CatalogField[], answers: Record<string, string>) => fields.every((field) => !field.required || filled(answers[field.key] ?? ''));
+
+/** The answers to send: trimmed, without the empty ones and those of another item. */
+const given = (fields: CatalogField[], answers: Record<string, string>) =>
+  Object.fromEntries(fields.map((field) => [field.key, (answers[field.key] ?? '').trim()]).filter(([, value]) => value !== ''));
 
 function NewRequestForm({ me, onCreated, onCancel }: { me: string; onCreated: (request: ServiceRequest) => void; onCancel: () => void }) {
   const { t } = useI18n();
@@ -151,119 +159,62 @@ function NewRequestForm({ me, onCreated, onCancel }: { me: string; onCreated: (r
   const [itemId, setItemId] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [requester, setRequester] = useState(isId(me) ? me : '');
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
   const item = catalog.data?.find((candidate) => candidate.id === itemId);
-  const missing = item?.fields.some((field) => field.required && (answers[field.key] ?? '').trim() === '') ?? true;
-  const ready = item !== undefined && !missing && isId(requester.trim());
+  const ready = item !== undefined && answered(item.fields, answers) && isId(requester.trim());
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!item || !ready) return;
-    const given = Object.fromEntries(Object.entries(answers).filter(([key, value]) => value.trim() !== '' && item.fields.some((field) => field.key === key)).map(([key, value]) => [key, value.trim()]));
-    setBusy(true);
-    setError(undefined);
-    try {
-      onCreated(await requests.create({ catalogItemId: item.id, answers: given, requesterId: requester.trim() }));
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => onCreated(await requests.create({ catalogItemId: itemId, answers: given(item?.fields ?? [], answers), requesterId: requester.trim() }));
 
   return (
-    <form className="card form" aria-label={t('requests.new')} onSubmit={submit}>
-      <h2>{t('requests.new')}</h2>
+    <FormCard label={t('requests.new')} submitLabel={t('requests.send')} busyLabel={t('common.sending')} ready={ready} onSubmit={create} onCancel={onCancel}>
       <ProblemBanner error={catalog.error} />
-      <label>{t('requests.whatNeed')}
-        <select value={itemId} onChange={(e) => { setItemId(e.target.value); setAnswers({}); }}>
-          <option value="">{t('requests.chooseCatalog')}</option>
-          {catalog.data?.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-        </select>
-      </label>
+      <SelectField label={t('requests.whatNeed')} value={itemId} onChange={(id) => { setItemId(id); setAnswers({}); }} {...byName(catalog.data)} none={t('requests.chooseCatalog')} />
       {item && (
         <>
           <p className="muted">
             {t(item.approvalPolicyId ? 'requests.needsApproval' : 'requests.noApproval', { hours: item.fulfilmentTargetHours })}
             {item.description ? ` ${item.description}` : ''}
           </p>
-          {item.fields.map((field) => (
-            <label key={field.key}>{field.label}{field.required ? '' : t('requests.optionalSuffix')}
-              <input value={answers[field.key] ?? ''} maxLength={500} onChange={(e) => setAnswers({ ...answers, [field.key]: e.target.value })} />
-            </label>
-          ))}
+          <Questions fields={item.fields} answers={answers} onChange={setAnswers} />
         </>
       )}
-      <label>{t('requests.forUser')}<input value={requester} onChange={(e) => setRequester(e.target.value)} /></label>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.sending') : t('requests.send')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+      <TextField label={t('requests.forUser')} value={requester} onChange={setRequester} />
+    </FormCard>
   );
 }
 
 type Pending = 'fulfil' | 'approve' | 'reject' | 'return' | undefined;
 
-function RequestDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale, action: actionLabel } = useI18n();
+function RequestDetail({ id, onClose, onChanged }: DetailProps) {
+  const { t, action: actionLabel } = useI18n();
   const { api } = useSession();
   const requests = serviceRequestApi(api);
   const detail = useAsync<{ request: ServiceRequest; trail: AuditEntry[] | undefined }>(async () => {
     const request = await requests.retrieve(id);
-    // The audit trail is a staff view: a requester is refused (403) and simply does not get the section.
-    const trail = await requests.auditLog(id).catch((failure: unknown) => {
-      if (failure instanceof ProblemError && failure.status === 403) return undefined;
-      throw failure;
-    });
-    return { request, trail };
+    return { request, trail: await ifAllowed(requests.auditLog(id)) };
   }, [id]);
   const [pending, setPending] = useState<Pending>();
   const [text, setText] = useState('');
-  const [assignee, setAssignee] = useState('');
-  const [comment, setComment] = useState('');
-  const [internal, setInternal] = useState(false);
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
   const [resubmitting, setResubmitting] = useState(false);
 
   const request = detail.data?.request;
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await action();
-      setPending(undefined);
-      setText('');
-      setAssignee('');
-      setComment('');
-      detail.reload();
-      onChanged();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { run, busy, error } = useAction(() => { detail.reload(); onChanged(); });
+  /** Moves the item on: once it is done, the step that was open and what was typed in it go away. */
+  const finish = (action: () => Promise<unknown>) => run(async () => {
+    await action();
+    setPending(undefined);
+    setText('');
+  });
 
-  function submitPending(event: FormEvent) {
-    event.preventDefault();
-    if (pending === 'fulfil') void run(() => requests.fulfil(id, text.trim()));
-    else if (pending === 'approve') void run(() => requests.decide(id, 'APPROVE', text.trim()));
-    else if (pending === 'reject') void run(() => requests.decide(id, 'REJECT', text.trim()));
-    else if (pending === 'return') void run(() => requests.decide(id, 'RETURN', text.trim()));
+  function submitPending() {
+    if (pending === 'fulfil') void finish(() => requests.fulfil(id, text.trim()));
+    else if (pending === 'approve') void finish(() => requests.decide(id, 'APPROVE', text.trim()));
+    else if (pending === 'reject') void finish(() => requests.decide(id, 'REJECT', text.trim()));
+    else if (pending === 'return') void finish(() => requests.decide(id, 'RETURN', text.trim()));
   }
 
   return (
-    <aside className="detail" aria-label={t('requests.detail')}>
-      <div className="detail-head">
-        <h2>{request?.catalogItemName ?? t('requests.one')}</h2>
-        <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
-      </div>
-      <ProblemBanner error={detail.error ?? actionError} />
+    <DetailPanel label={t('requests.detail')} title={request?.catalogItemName ?? t('requests.one')} error={detail.error ?? error} onClose={onClose}>
       {request && (
         <>
           <p><StatusBadge status={request.status} /> <Sla sla={request.fulfilment} /></p>
@@ -287,7 +238,7 @@ function RequestDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
               </>
             )}
             {REQUEST_ACTIONS[request.status].map(({ action, label }) => (
-              <button key={action} type="button" disabled={busy} onClick={() => void run(() => requests.control(id, action as RequestAction))}>{actionLabel(label)}</button>
+              <button key={action} type="button" disabled={busy} onClick={() => void finish(() => requests.control(id, action as RequestAction))}>{actionLabel(label)}</button>
             ))}
             {request.status === 'IN_FULFILMENT' && <button type="button" disabled={busy} onClick={() => setPending('fulfil')}>{t('requests.fulfil')}</button>}
             {request.status === 'RETURNED' && <button type="button" disabled={busy} onClick={() => setResubmitting(true)}>{t('requests.editResubmit')}</button>}
@@ -302,61 +253,22 @@ function RequestDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           )}
 
           {pending && (
-            <form className="form" aria-label={t('requests.action')} onSubmit={submitPending}>
-              <label>{pending === 'fulfil' ? t('requests.whatDelivered') : pending === 'return' ? t('requests.whatFix') : t('requests.commentOptional')}
-                <textarea value={text} maxLength={pending === 'fulfil' ? 4000 : 500} onChange={(e) => setText(e.target.value)} />
-              </label>
-              <div className="actions">
-                <button type="submit" className="primary" disabled={busy || ((pending === 'fulfil' || pending === 'return') && text.trim() === '')}>
-                  {pending === 'fulfil' ? t('requests.fulfil') : pending === 'approve' ? t('requests.approve') : pending === 'return' ? t('common.return') : t('requests.reject')}
-                </button>
-                <button type="button" onClick={() => setPending(undefined)}>{t('itsm.neverMind')}</button>
-              </div>
-            </form>
+            <StepForm
+              label={t('requests.action')} ready={pending === 'approve' || pending === 'reject' || filled(text)} busy={busy} onSubmit={submitPending} onCancel={() => setPending(undefined)}
+              submitLabel={pending === 'fulfil' ? t('requests.fulfil') : pending === 'approve' ? t('requests.approve') : pending === 'return' ? t('common.return') : t('requests.reject')}
+            >
+              <TextArea label={pending === 'fulfil' ? t('requests.whatDelivered') : pending === 'return' ? t('requests.whatFix') : t('requests.commentOptional')} value={text} onChange={setText} maxLength={pending === 'fulfil' ? 4000 : 500} />
+            </StepForm>
           )}
 
-          {OPEN.includes(request.status) && (
-            <form className="form" aria-label={t('itsm.assign')} onSubmit={(e) => { e.preventDefault(); if (isId(assignee.trim())) void run(() => requests.assign(id, assignee.trim())); }}>
-              <label>{t('itsm.assigneeUserId')}<input value={assignee} onChange={(e) => setAssignee(e.target.value)} /></label>
-              <button type="submit" disabled={!isId(assignee.trim()) || busy}>{t('itsm.assign')}</button>
-            </form>
-          )}
+          {OPEN.includes(request.status) && <AssignForm busy={busy} onAssign={(userId) => run(() => requests.assign(id, userId))} />}
 
-          <h3>{t('itsm.comments')}</h3>
-          {request.comments.length === 0 ? <Empty>{t('itsm.noComments')}</Empty> : (
-            <ul>
-              {request.comments.map((entry) => (
-                <li key={entry.commentId}>
-                  {entry.internal && <span className="badge badge-on_hold">{t('itsm.internal')}</span>} {entry.text}
-                  <div className="muted small">{short(entry.author)} - {new Date(entry.createdAt).toLocaleString(locale)}</div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {request.status !== 'CLOSED' && request.status !== 'CANCELLED' && request.status !== 'REJECTED' && (
-            <form className="form" aria-label={t('itsm.addComment')} onSubmit={(e) => { e.preventDefault(); if (comment.trim()) void run(() => requests.comment(id, comment.trim(), internal)); }}>
-              <label>{t('itsm.commentNoPersonal')}<textarea value={comment} maxLength={4000} onChange={(e) => setComment(e.target.value)} /></label>
-              <label className="check"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> {t('itsm.internalNote')}</label>
-              <button type="submit" disabled={comment.trim() === '' || busy}>{t('itsm.addComment')}</button>
-            </form>
-          )}
+          <Comments comments={request.comments} open={!OVER.includes(request.status)} busy={busy} internalToo onComment={(comment, internal) => run(() => requests.comment(id, comment, internal))} />
 
-          {detail.data?.trail && (
-            <>
-              <h3>{t('itsm.history')}</h3>
-              <ol className="audit">
-                {detail.data.trail.map((entry) => (
-                  <li key={`${entry.occurredAt}-${entry.action}`}>
-                    <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
-                    <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
-                  </li>
-                ))}
-              </ol>
-            </>
-          )}
+          {detail.data?.trail && <AuditTrail entries={detail.data.trail} />}
         </>
       )}
-    </aside>
+    </DetailPanel>
   );
 }
 
@@ -366,24 +278,12 @@ function CatalogTab() {
   const { t, enumValue, action } = useI18n();
   const { api } = useSession();
   const requests = serviceRequestApi(api);
-  const [status, setStatus] = useState<CatalogItemStatus | ''>('');
+  const [status, setStatus] = useState<CatalogItemStatus>();
   const [editing, setEditing] = useState<CatalogItem | 'new'>();
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const list = useAsync(() => requests.catalog.list(status || undefined), [status]);
+  const list = useAsync(() => requests.catalog.list(status), [status]);
 
-  async function control(item: CatalogItem, action: 'publish' | 'retire') {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await requests.catalog.control(item.id, action);
-      list.reload();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { run, busy, error } = useAction(() => list.reload());
+  const control = (item: CatalogItem, step: 'publish' | 'retire') => run(() => requests.catalog.control(item.id, step));
 
   return (
     <>
@@ -399,34 +299,24 @@ function CatalogTab() {
         />
       )}
       <div className="filters">
-        <select aria-label={t('requests.catalogStatus')} value={status} onChange={(e) => setStatus(e.target.value as CatalogItemStatus | '')}>
-          <option value="">{t('common.allStatuses')}</option>
-          {CATALOG_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
-        </select>
+        <SelectFilter label={t('requests.catalogStatus')} any={t('common.allStatuses')} options={CATALOG_STATUSES} text={enumValue} value={status} onChange={setStatus} />
         <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
       </div>
-      <ProblemBanner error={list.error ?? actionError} />
-      {list.data?.length === 0 && !list.loading ? <Empty>{t('requests.catalogEmpty')}</Empty> : (
-        <table>
-          <thead><tr><th>{t('requests.item')}</th><th>{t('requests.code')}</th><th>{t('common.status')}</th><th>{t('requests.target')}</th><th>{t('requests.approval')}</th><th /></tr></thead>
-          <tbody>
-            {list.data?.map((item) => (
-              <tr key={item.id}>
-                <td>{item.name}{item.category ? <span className="muted"> - {item.category}</span> : null}</td>
-                <td><code>{item.code}</code></td>
-                <td><StatusBadge status={item.status} /></td>
-                <td>{item.fulfilmentTargetHours} h</td>
-                <td>{item.approvalPolicyId ? <code>{short(item.approvalPolicyId)}</code> : <span className="muted">{t('itsm.none')}</span>}</td>
-                <td className="actions">
-                  {item.status === 'DRAFT' && <button type="button" disabled={busy || editing !== undefined} onClick={() => setEditing(item)}>{t('common.edit')} {item.code}</button>}
-                  {item.status === 'DRAFT' && <button type="button" disabled={busy} onClick={() => void control(item, 'publish')}>{action('Publish')} {item.code}</button>}
-                  {item.status === 'PUBLISHED' && <button type="button" disabled={busy} onClick={() => void control(item, 'retire')}>{action('Retire')} {item.code}</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <ProblemBanner error={list.error ?? error} />
+      <ItemTable label={t('requests.catalog')} items={list.data} empty={t('requests.catalogEmpty')} loading={list.loading} rowKey={byId} columns={[
+        { head: t('requests.item'), cell: (item) => <>{item.name}{item.category ? <span className="muted"> - {item.category}</span> : null}</> },
+        { head: t('requests.code'), cell: (item) => <code>{item.code}</code> },
+        { head: t('common.status'), cell: (item) => <StatusBadge status={item.status} /> },
+        { head: t('requests.target'), cell: (item) => `${item.fulfilmentTargetHours} h` },
+        { head: t('requests.approval'), cell: (item) => item.approvalPolicyId ? <code>{short(item.approvalPolicyId)}</code> : <span className="muted">{t('itsm.none')}</span> },
+        { className: 'actions', cell: (item) => (
+          <>
+            {item.status === 'DRAFT' && <button type="button" disabled={busy || editing !== undefined} onClick={() => setEditing(item)}>{t('common.edit')} {item.code}</button>}
+            {item.status === 'DRAFT' && <button type="button" disabled={busy} onClick={() => void control(item, 'publish')}>{action('Publish')} {item.code}</button>}
+            {item.status === 'PUBLISHED' && <button type="button" disabled={busy} onClick={() => void control(item, 'retire')}>{action('Retire')} {item.code}</button>}
+          </>
+        ) },
+      ]} />
     </>
   );
 }
@@ -442,52 +332,36 @@ function CatalogForm({ item, onSaved, onCancel }: { item?: CatalogItem; onSaved:
   const [hours, setHours] = useState(String(item?.fulfilmentTargetHours ?? 72));
   const [policy, setPolicy] = useState(item?.approvalPolicyId ?? '');
   const [fields, setFields] = useState(item ? fieldsToText(item.fields) : '');
-  const [localError, setLocalError] = useState<string>();
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
   const target = Number(hours);
   const ready = name.trim() !== '' && (item !== undefined || /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(code.trim()))
     && Number.isInteger(target) && target >= 1 && target <= 2160 && (policy.trim() === '' || isId(policy.trim()));
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const parsed = parseFields(fields, (kind, line, key) => t(kind === 'key' ? 'requests.fieldKey' : kind === 'label' ? 'requests.fieldLabel' : 'requests.fieldDuplicate', { line, key }));
-    setLocalError(parsed.error);
-    if (!ready || !parsed.fields) return;
+  const parsed = parseFields(fields, (kind, line, key) => t(kind === 'key' ? 'requests.fieldKey' : kind === 'label' ? 'requests.fieldLabel' : 'requests.fieldDuplicate', { line, key }));
+
+  async function save() {
     const body: CatalogItemInput = {
       name: name.trim(), description: description.trim() || undefined, category: category.trim() || undefined,
-      fields: parsed.fields, fulfilmentTargetHours: target, approvalPolicyId: policy.trim() || undefined,
+      fields: parsed.fields ?? [], fulfilmentTargetHours: target, approvalPolicyId: policy.trim() || undefined,
     };
-    setBusy(true);
-    setError(undefined);
-    try {
-      if (item) await requests.catalog.update(item.id, body);
-      else await requests.catalog.create({ ...body, code: code.trim() });
-      onSaved();
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
+    if (item) await requests.catalog.update(item.id, body);
+    else await requests.catalog.create({ ...body, code: code.trim() });
+    onSaved();
   }
 
+
   return (
-    <form className="card form" aria-label={item ? t('requests.editItemAria') : t('requests.newItem')} onSubmit={submit}>
-      <h2>{item ? t('requests.editItem', { code: item.code }) : t('requests.newItem')}</h2>
-      {!item && <label>{t('requests.codeInput')}<input value={code} maxLength={40} onChange={(e) => setCode(e.target.value)} /></label>}
-      <label>{t('common.name')}<input value={name} maxLength={160} onChange={(e) => setName(e.target.value)} /></label>
-      <label>{t('common.description')}<textarea value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></label>
-      <label>{t('common.category')}<input value={category} maxLength={60} onChange={(e) => setCategory(e.target.value)} /></label>
-      <label>{t('requests.targetInput')}<input value={hours} inputMode="numeric" onChange={(e) => setHours(e.target.value)} /></label>
-      <label>{t('requests.policyInput')}<input value={policy} onChange={(e) => setPolicy(e.target.value)} /></label>
-      <label>{t('requests.questionsInput')}<textarea value={fields} onChange={(e) => setFields(e.target.value)} /></label>
-      {localError && <p className="field-error" role="alert">{localError}</p>}
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.saving') : t('common.save')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    <FormCard
+      label={item ? t('requests.editItemAria') : t('requests.newItem')} title={item ? t('requests.editItem', { code: item.code }) : t('requests.newItem')} submitLabel={t('common.save')}
+      ready={ready} check={() => parsed.error} onSubmit={save} onCancel={onCancel}
+    >
+      {!item && <TextField label={t('requests.codeInput')} value={code} onChange={setCode} maxLength={40} />}
+      <TextField label={t('common.name')} value={name} onChange={setName} maxLength={160} />
+      <TextArea label={t('common.description')} value={description} onChange={setDescription} maxLength={2000} />
+      <TextField label={t('common.category')} value={category} onChange={setCategory} maxLength={60} />
+      <TextField label={t('requests.targetInput')} value={hours} onChange={setHours} inputMode="numeric" />
+      <TextField label={t('requests.policyInput')} value={policy} onChange={setPolicy} />
+      <TextArea label={t('requests.questionsInput')} value={fields} onChange={setFields} />
+    </FormCard>
   );
 }
 
@@ -498,40 +372,19 @@ function ResubmitForm({ request, onDone, onCancel }: { request: ServiceRequest; 
   const requests = serviceRequestApi(api);
   const item = useAsync(() => requests.catalog.retrieve(request.catalogItemId), [request.catalogItemId]);
   const [answers, setAnswers] = useState<Record<string, string>>(request.answers);
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
+  const { run, busy, error } = useAction();
   const fields = item.data?.fields ?? [];
-  const missing = fields.some((field) => field.required && (answers[field.key] ?? '').trim() === '');
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!item.data || missing) return;
-    const given = Object.fromEntries(Object.entries(answers).filter(([key, value]) => value.trim() !== '' && fields.some((field) => field.key === key)).map(([key, value]) => [key, value.trim()]));
-    setBusy(true);
-    setError(undefined);
-    try {
-      await requests.resubmit(request.id, given);
-      onDone();
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const send = () => void run(async () => {
+    await requests.resubmit(request.id, given(fields, answers));
+    onDone();
+  });
 
   return (
-    <form className="form" aria-label={t('requests.resubmitAria')} onSubmit={submit}>
+    <StepForm label={t('requests.resubmitAria')} submitLabel={busy ? t('common.sending') : t('requests.resubmit')} ready={item.data !== undefined && answered(fields, answers)} busy={busy} onSubmit={send} onCancel={onCancel}>
       <ProblemBanner error={item.error ?? error} />
-      {fields.map((field) => (
-        <label key={field.key}>{field.label}{field.required ? '' : t('requests.optionalSuffix')}
-          <input value={answers[field.key] ?? ''} maxLength={500} onChange={(e) => setAnswers({ ...answers, [field.key]: e.target.value })} />
-        </label>
-      ))}
+      <Questions fields={fields} answers={answers} onChange={setAnswers} />
       <p className="muted">{t('requests.resubmitNote')}</p>
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!item.data || missing || busy}>{busy ? t('common.sending') : t('requests.resubmit')}</button>
-        <button type="button" onClick={onCancel}>{t('itsm.neverMind')}</button>
-      </div>
-    </form>
+    </StepForm>
   );
 }

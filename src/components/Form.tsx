@@ -58,6 +58,11 @@ export function TextArea({ label, value, onChange, maxLength, rows }: { label: R
   return <label>{label}<textarea value={value} maxLength={maxLength} rows={rows} onChange={(event) => onChange(event.target.value)} /></label>;
 }
 
+/** A choice among items: their ids, and the name of each. */
+export const byName = (items: readonly { id: string; name: string }[] = []) => ({
+  options: items.map((item) => item.id), text: (id: string) => items.find((item) => item.id === id)?.name ?? id,
+});
+
 export function CheckField({ label, checked, onChange, disabled }: { label: ReactNode; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
   return <label className="check"><input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /> {label}</label>;
 }

@@ -7,9 +7,9 @@ import { subjectOf } from '../auth/jwt';
 import { useSession } from '../auth/session';
 import { ProblemBanner } from '../components/Feedback';
 import type { MessageKey } from '../i18n/en';
+import { toError } from '../errors';
 import { hasMessage, useT } from '../i18n';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isId } from '../ids';
 
 /** What a failed federated sign-in says: only the error code travels back to this page, never the provider's words; the words are the app's own (login.sso.*). */
 export function LoginPage() {
@@ -26,7 +26,7 @@ export function LoginPage() {
   const [error, setError] = useState<Error>();
   const [busy, setBusy] = useState(false);
 
-  const orgValid = UUID.test(organisationId.trim());
+  const orgValid = isId(organisationId.trim());
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -51,7 +51,7 @@ export function LoginPage() {
         enter({ organisationId: organisation, executor: subjectOf(tokens.accessToken) ?? 'user', displayName: email.trim(), accessToken: tokens.accessToken });
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure : new Error(String(failure)));
+      setError(toError(failure));
     } finally {
       setBusy(false);
     }
