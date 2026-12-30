@@ -135,4 +135,7 @@ export const statusPt: Record<string, string> = {
   serverless: 'serverless',
   gone: 'sumiu',
   none: 'nenhum',
+  incident: 'incidente',
+  service_request: 'pedido',
+  problem: 'problema',
 };

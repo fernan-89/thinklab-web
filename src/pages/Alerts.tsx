@@ -20,7 +20,7 @@ function localInput(minutesFromNow: number): string {
 }
 
 export function AlertsPage() {
-  const { t, locale, label: optionLabel, status: statusLabel } = useI18n();
+  const { t, locale, label: optionLabel, status: statusLabel, enumValue } = useI18n();
   const { api } = useSession();
   const alerting = alertingApi(api);
   const [statusFilter, setStatusFilter] = useState<AlertStatus | ''>('');
@@ -90,8 +90,8 @@ export function AlertsPage() {
                 <td>{rule.name}</td>
                 <td>{coversLabel(rule)}</td>
                 <td>{kind(rule.alertClass, rule.component)}</td>
-                <td>{rule.impact}</td>
-                <td>{rule.urgency}</td>
+                <td>{enumValue(rule.impact)}</td>
+                <td>{enumValue(rule.urgency)}</td>
                 <td>{rule.notifyTarget ? <code>{rule.notifyTarget}</code> : <span className="muted">-</span>}</td>
                 <td>{rule.escalateTarget ? <><code>{rule.escalateTarget}</code> {t('alerts.afterMinutes', { minutes: rule.escalateAfterMinutes ?? '' })}</> : <span className="muted">-</span>}</td>
                 <td>{rule.reopenWithinMinutes > 0 ? t('common.minutes', { count: rule.reopenWithinMinutes }) : t('integrations.never')}</td>

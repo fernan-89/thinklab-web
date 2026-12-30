@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LanguageProvider } from '../i18n';
-import { fakeFetch, ORG, renderWithSession, type Handler } from '../test-utils';
+import { fakeFetch, ORG, renderWithSession, shownText, type Handler } from '../test-utils';
 import { limitText, PlanPage } from './Plan';
 import { QuickInstallPage } from './QuickInstall';
 import { SsoCompletePage } from './SsoComplete';
@@ -17,9 +17,9 @@ function inPortuguese(page: React.ReactElement, handler: Handler) {
 }
 
 /** Words an English sentence has and a Portuguese one does not: if one is on screen, some text was not translated. */
-const ENGLISH = /\b(the|with|from|yet|none|never|shown|loading|your|there|please|within|over|every|until|after|installs?|stick|unattended|includes?|known|limits?|rules?|how it works|subscription|entitlements?|included|unlimited|available|plans?)\b/i;
+const ENGLISH = /\b(by|of|the|with|from|yet|none|never|shown|loading|your|there|please|within|over|every|until|after|installs?|stick|unattended|includes?|known|limits?|rules?|how it works|subscription|entitlements?|included|unlimited|available|plans?)\b/i;
 function expectNoEnglish(allowed: RegExp[] = []) {
-  let text = document.body.textContent ?? '';
+  let text = shownText();
   for (const pattern of allowed) text = text.replace(pattern, '');
   expect(text.match(ENGLISH)?.[0], `English text on screen: ${text.slice(0, 600)}`).toBeUndefined();
 }
@@ -96,7 +96,7 @@ describe('Quick Install in Portuguese', () => {
 
     await user.selectOptions(screen.getByLabelText('Família'), 'Recovery');
     expect(screen.getAllByText('Teste de memória').length).toBeGreaterThan(0);
-    expectNoEnglish([/Hiren's BootCD PE/g, /SystemRescue, GParted Live, Clonezilla/g, /Kickstart/g, /Autoinstall/g]);
+    expectNoEnglish([/Quick Install/g, /Hiren's BootCD PE/g, /SystemRescue, GParted Live, Clonezilla/g, /Kickstart/g, /Autoinstall/g]);
   });
 });
 

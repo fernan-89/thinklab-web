@@ -222,7 +222,7 @@ function StockDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
           <ol className="audit">
             {detail.data?.history.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}-${entry.balanceAfter}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 {entry.quantity !== 0 && <> - {entry.quantity > 0 ? '+' : ''}{entry.quantity}</>} {t('stock.balance', { balance: entry.balanceAfter })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.reason ? ` - ${entry.reason}` : ''}</div>
               </li>

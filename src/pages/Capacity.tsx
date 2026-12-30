@@ -36,7 +36,7 @@ function runsOut(policy: CapacityPolicy, t: (key: MessageKey, params?: Record<st
 }
 
 export function CapacityPage() {
-  const { t, status: statusLabel } = useI18n();
+  const { t, status: statusLabel, enumValue } = useI18n();
   const { api } = useSession();
   const capacity = capacityApi(api);
   const [levelFilter, setLevelFilter] = useState<CapacityLevel | ''>('');
@@ -62,7 +62,7 @@ export function CapacityPage() {
       </div>
       <p className="muted">{t('capacity.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([['Critical', count('CRITICAL')], ['Warning', count('WARNING')], ['OK', count('OK')], [t('capacity.noData'), count('NO_DATA')], ['Paused', count('PAUSED')], ['Total', everything.data?.length]] as const).map(([label, value]) => (
+        {([[t('capacity.critical'), count('CRITICAL')], [t('capacity.warning'), count('WARNING')], ['OK', count('OK')], [t('capacity.noData'), count('NO_DATA')], [t('ops.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -96,7 +96,7 @@ export function CapacityPage() {
               {list.data?.map((policy) => (
                 <tr key={policy.id} className={policy.id === selectedId ? 'selected' : undefined}>
                   <td><button type="button" className="link" onClick={() => setSelectedId(policy.id)}>{policy.name}</button></td>
-                  <td>{policy.metric}</td>
+                  <td>{enumValue(policy.metric)}</td>
                   <td><StatusBadge status={policy.level} />{policy.stale && <span className="stale-note"> {t('capacity.noRecentSample')}</span>}</td>
                   <td>{percent(policy.utilisationPercent) ?? <span className="muted">-</span>}</td>
                   <td>{runsOut(policy, t)}</td>
@@ -236,7 +236,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

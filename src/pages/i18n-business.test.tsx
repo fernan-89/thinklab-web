@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LanguageProvider } from '../i18n';
-import { fakeFetch, ORG, renderWithSession, type Handler } from '../test-utils';
+import { fakeFetch, ORG, renderWithSession, shownText, type Handler } from '../test-utils';
 import { ApprovalsPage, parseStages, stageText } from './Approvals';
 import { CloudCostsPage } from './CloudCosts';
 import { CloudInventoryPage } from './CloudInventory';
@@ -24,9 +24,9 @@ function inPortuguese(page: React.ReactElement, handler: Handler) {
 }
 
 /** Words an English sentence has and a Portuguese one does not: if one is on screen, some text was not translated. */
-const ENGLISH = /\b(the|with|from|yet|none|never|shown|loading|your|there|please|within|over|every|until|after|left|spent|heading|budget|seats|bought|notice|stage|approvers?|approvals?|nothing|waiting|received|expected|retire|release|subnet|addresses|free|vendor|agreement|licen[cs]e|policy|reorder|on hand)\b/i;
+const ENGLISH = /\b(by|of|to|in|missing|present|gone|paused|full|retired|expiring|expired|late|user|device|warranty|compute|the|with|from|yet|none|never|shown|loading|your|there|please|within|over|every|until|after|left|spent|heading|budget|seats|bought|notice|stage|approvers?|approvals?|nothing|waiting|received|expected|retire|release|subnet|addresses|free|vendor|agreement|licen[cs]e|policy|reorder|on hand)\b/i;
 function expectNoEnglish(allowed: RegExp[] = []) {
-  let text = document.body.textContent ?? '';
+  let text = shownText();
   for (const pattern of allowed) text = text.replace(pattern, '');
   expect(text.match(ENGLISH)?.[0], `English text on screen: ${text.slice(0, 500)}`).toBeUndefined();
 }

@@ -41,7 +41,7 @@ export function PatchesPage() {
       </div>
       <p className="muted">{t('patches.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([['Compliant', count('COMPLIANT')], [t('patches.overdue'), count('OVERDUE')], ['Paused', count('PAUSED')], ['Total', everything.data?.length]] as const).map(([label, value]) => (
+        {([[t('patches.compliant'), count('COMPLIANT')], [t('patches.overdue'), count('OVERDUE')], [t('ops.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -234,7 +234,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

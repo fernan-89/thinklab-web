@@ -149,7 +149,7 @@ function AssetDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
           <ol className="audit">
             {detail.data?.audit.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> {t('assets.audit.by', { executor: entry.executor })}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 {entry.fromStatus && entry.toStatus && entry.fromStatus !== entry.toStatus && t('assets.audit.fromTo', { from: statusLabel(entry.fromStatus), to: statusLabel(entry.toStatus) })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>

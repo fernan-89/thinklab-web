@@ -30,12 +30,12 @@ export function CloudInventoryPage() {
     [providerFilter, kindFilter, stateFilter, presenceFilter],
   );
   const tiles: [string, number | undefined][] = [
-    ['Missing', summary.data?.byPresence.MISSING ?? (summary.data ? 0 : undefined)],
-    ['Present', summary.data?.byPresence.PRESENT ?? (summary.data ? 0 : undefined)],
-    ['Gone', summary.data?.byPresence.GONE ?? (summary.data ? 0 : undefined)],
+    [t('cloudinv.missing'), summary.data?.byPresence.MISSING ?? (summary.data ? 0 : undefined)],
+    [t('cloudinv.present'), summary.data?.byPresence.PRESENT ?? (summary.data ? 0 : undefined)],
+    [t('cloudinv.gone'), summary.data?.byPresence.GONE ?? (summary.data ? 0 : undefined)],
     ['AWS', summary.data?.byProvider.AWS ?? (summary.data ? 0 : undefined)],
     ['Azure', summary.data?.byProvider.AZURE ?? (summary.data ? 0 : undefined)],
-    [t('procurement.total'), summary.data?.total],
+    [t('common.total'), summary.data?.total],
   ];
 
   return (
@@ -79,9 +79,9 @@ export function CloudInventoryPage() {
                 <tr key={resource.id} className={resource.id === selectedId ? 'selected' : undefined}>
                   <td><button type="button" className="link" onClick={() => setSelectedId(resource.id)}>{resource.name}</button></td>
                   <td>{resource.provider}</td>
-                  <td>{resource.kind}</td>
+                  <td>{enumValue(resource.kind)}</td>
                   <td>{resource.region}</td>
-                  <td>{resource.state}</td>
+                  <td>{enumValue(resource.state)}</td>
                   <td><StatusBadge status={resource.presence} /></td>
                   <td>{when(resource.lastSeenAt, locale)}</td>
                 </tr>
@@ -96,7 +96,7 @@ export function CloudInventoryPage() {
 }
 
 function ResourceDetail({ id, onClose }: { id: string; onClose: () => void }) {
-  const { t, locale } = useI18n();
+  const { t, locale, enumValue } = useI18n();
   const { api } = useSession();
   const detail = useAsync<CloudResource>(() => cloudInventoryApi(api).retrieve(id), [id]);
   const resource = detail.data;
@@ -114,7 +114,7 @@ function ResourceDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <p><StatusBadge status={resource.presence} /> <StatusBadge status={resource.state} /></p>
           <dl>
             <dt>{t('cloudinv.providerId')}</dt><dd className="code">{resource.externalId}</dd>
-            <dt>{t('integrations.provider')}</dt><dd>{resource.provider}, {resource.kind.toLowerCase()}, in {resource.region}</dd>
+            <dt>{t('integrations.provider')}</dt><dd>{t('cloudinv.providerText', { provider: resource.provider, kind: enumValue(resource.kind).toLowerCase(), region: resource.region })}</dd>
             <dt>{t('cloudcosts.account')}</dt><dd className="code">{resource.accountId}</dd>
             <dt>{t('cloudinv.firstSeen')}</dt><dd>{when(resource.firstSeenAt, locale)}</dd>
             <dt>{t('cloudinv.lastSeen')}</dt><dd>{when(resource.lastSeenAt, locale)}</dd>

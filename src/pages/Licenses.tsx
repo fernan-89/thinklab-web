@@ -51,7 +51,7 @@ export function LicensesPage() {
       </div>
       <p className="muted">{t('licences.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([[t('licences.overLimit'), count('OVER_LIMIT')], [t('licences.nearLimit'), count('NEAR_LIMIT')], ['OK', count('OK')], [t('licences.noCountYet'), count('NO_DATA')], ['Paused', count('PAUSED')], [t('procurement.total'), everything.data?.length]] as const).map(([label, value]) => (
+        {([[t('licences.overLimit'), count('OVER_LIMIT')], [t('licences.nearLimit'), count('NEAR_LIMIT')], ['OK', count('OK')], [t('licences.noCountYet'), count('NO_DATA')], [t('ops.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -81,7 +81,7 @@ export function LicensesPage() {
               {list.data?.map((license) => (
                 <tr key={license.id} className={license.id === selectedId ? 'selected' : undefined}>
                   <td><button type="button" className="link" onClick={() => setSelectedId(license.id)}>{license.product}</button></td>
-                  <td>{license.unit}</td>
+                  <td>{enumValue(license.unit)}</td>
                   <td><StatusBadge status={license.level} />{license.stale && <span className="stale-note"> {t('licences.noRecentCount')}</span>}</td>
                   <td>{license.lastInUse === undefined ? <span className="muted">-</span> : t('licences.ofEntitled', { used: license.lastInUse, entitled: license.entitled })}</td>
                   <td>{seatsLeft(license, t)}</td>
@@ -217,7 +217,7 @@ function LicenseDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

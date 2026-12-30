@@ -103,7 +103,7 @@ describe('My inbox', () => {
     const second = fakeFetch(() => ({ body: [request({ requiredApprovals: 2, currentStage: 2, eligibleApproverIds: [LEAD, SEC_A],
       decisions: [{ approverId: SEC_B, outcome: 'APPROVE', decidedAt: '2026-10-03T11:00:00Z', stage: 1 }] })] }));
     renderWithSession(<ApprovalsPage />, second.impl, me);
-    expect(await screen.findByText(/2 approvals needed at this stage/)).toBeInTheDocument();
+    expect(await screen.findByText('- Stage 2 of 2, 2 approvals needed at this stage')).toBeInTheDocument();
   });
 });
 

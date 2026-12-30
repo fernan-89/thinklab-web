@@ -51,8 +51,8 @@ export function RecoveryPage() {
       </div>
       <p className="muted">{t('recovery.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([['Ready', count('READY')], [t('recovery.neverTested'), count('NEVER_TESTED')], [t('recovery.testOverdue'), count('TEST_OVERDUE')], [t('recovery.objectiveMissed'), count('OBJECTIVE_MISSED')],
-          [t('recovery.lastFailed'), count('LAST_EXERCISE_FAILED')], ['Paused', count('PAUSED')], ['Total', everything.data?.length]] as const).map(([label, value]) => (
+        {([[t('recovery.ready'), count('READY')], [t('recovery.neverTested'), count('NEVER_TESTED')], [t('recovery.testOverdue'), count('TEST_OVERDUE')], [t('recovery.objectiveMissed'), count('OBJECTIVE_MISSED')],
+          [t('recovery.lastFailed'), count('LAST_EXERCISE_FAILED')], [t('recovery.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -193,7 +193,7 @@ function PlanDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
             {plan.lastMeasuredMinutes !== undefined
               ? <><dt>{t('recovery.lastMeasured')}</dt><dd>{t(plan.rtoMet ? 'ops.minutesWithin' : 'ops.minutesOver', { minutes: plan.lastMeasuredMinutes ?? '' })}{plan.lastMeasuredDataLossMinutes !== undefined ? `; ${t(plan.rpoMet ? 'recovery.dataLostWithin' : 'recovery.dataLostOver', { minutes: plan.lastMeasuredDataLossMinutes })}` : ''}</dd></>
               : <><dt>{t('recovery.objectives')}</dt><dd><span className="muted">{t('recovery.notMeasured')}</span></dd></>}
-            {plan.lastExerciseAt && <><dt>{t('recovery.lastExercise')}</dt><dd>{when(plan.lastExerciseAt, locale)}, {plan.lastOutcome?.toLowerCase()}</dd></>}
+            {plan.lastExerciseAt && <><dt>{t('recovery.lastExercise')}</dt><dd>{when(plan.lastExerciseAt, locale)}, {plan.lastOutcome && statusLabel(plan.lastOutcome).toLowerCase()}</dd></>}
           </dl>
           <div className="actions" aria-label={t('itsm.actions')}>
             <button type="button" disabled={busy} onClick={() => setReporting(true)}>{t('recovery.report')}</button>
@@ -225,7 +225,7 @@ function PlanDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

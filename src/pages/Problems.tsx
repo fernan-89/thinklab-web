@@ -17,7 +17,7 @@ function toError(failure: unknown): Error {
 }
 
 export function ProblemsPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, enumValue } = useI18n();
   const { api, session } = useSession();
   const problems = problemApi(api);
   const me = session?.executor ?? '';
@@ -54,11 +54,11 @@ export function ProblemsPage() {
       <div className="filters">
         <select aria-label={t('common.status')} value={status} onChange={(e) => setStatus(e.target.value as ProblemStatus | '')}>
           <option value="">{t('common.allStatuses')}</option>
-          {PROBLEM_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {PROBLEM_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <select aria-label={t('itsm.priority')} value={priority} onChange={(e) => setPriority(e.target.value as ProblemPriority | '')}>
           <option value="">{t('itsm.allPriorities')}</option>
-          {PROBLEM_PRIORITIES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {PROBLEM_PRIORITIES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <input type="search" aria-label={t('problems.explains')} placeholder={t('problems.explainsId')} value={incident} onChange={(e) => setIncident(e.target.value)} />
         <label className="check"><input type="checkbox" checked={openOnly && status === ''} disabled={status !== ''} onChange={(e) => setOpenOnly(e.target.checked)} /> {t('itsm.openOnly')}</label>
@@ -92,7 +92,7 @@ export function ProblemsPage() {
 }
 
 function NewProblemForm({ onCreated, onCancel }: { onCreated: (problem: Problem) => void; onCancel: () => void }) {
-  const { t } = useI18n();
+  const { t, enumValue } = useI18n();
   const notAnId = (bad: string) => t('itsm.notAnId', { id: bad });
   const { api } = useSession();
   const [title, setTitle] = useState('');
@@ -134,7 +134,7 @@ function NewProblemForm({ onCreated, onCancel }: { onCreated: (problem: Problem)
       <label>{t('itsm.title')}<input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
       <label>{t('itsm.descriptionNoPersonal')}<textarea value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} /></label>
       <label>{t('itsm.priority')}
-        <select value={priority} onChange={(e) => setPriority(e.target.value as ProblemPriority)}>{PROBLEM_PRIORITIES.map((v) => <option key={v} value={v}>{v}</option>)}</select>
+        <select value={priority} onChange={(e) => setPriority(e.target.value as ProblemPriority)}>{PROBLEM_PRIORITIES.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select>
       </label>
       <label>{t('problems.incidentIds')}<textarea value={incidents} onChange={(e) => setIncidents(e.target.value)} /></label>
       <label>{t('problems.changeIds')}<textarea value={changes} onChange={(e) => setChanges(e.target.value)} /></label>
@@ -157,7 +157,7 @@ function IdList({ ids }: { ids: string[] }) {
 }
 
 function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale, action: actionLabel } = useI18n();
+  const { t, locale, action: actionLabel, enumValue } = useI18n();
   const { api } = useSession();
   const problems = problemApi(api);
   const detail = useAsync<{ problem: Problem; trail: AuditEntry[] }>(async () => {
@@ -232,7 +232,7 @@ function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
         <>
           <p>
             <StatusBadge status={problem.priority} /> <StatusBadge status={problem.status} />
-            {problem.reopenCount > 0 && <span className="muted"> reopened {problem.reopenCount} time{problem.reopenCount === 1 ? '' : 's'}</span>}
+            {problem.reopenCount > 0 && <span className="muted"> {t(problem.reopenCount === 1 ? 'itsm.reopenedOnce' : 'itsm.reopenedTimes', { count: problem.reopenCount })}</span>}
           </p>
           <p>{problem.description}</p>
           <dl>
@@ -274,7 +274,7 @@ function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
               )}
               {pending === 'priority' && (
                 <label>{t('itsm.priority')}
-                  <select value={newPriority} onChange={(e) => setNewPriority(e.target.value as ProblemPriority)}>{PROBLEM_PRIORITIES.map((v) => <option key={v} value={v}>{v}</option>)}</select>
+                  <select value={newPriority} onChange={(e) => setNewPriority(e.target.value as ProblemPriority)}>{PROBLEM_PRIORITIES.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select>
                 </label>
               )}
               <div className="actions">
@@ -313,7 +313,7 @@ function ProblemDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

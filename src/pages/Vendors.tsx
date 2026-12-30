@@ -69,7 +69,7 @@ export function VendorsPage() {
       </div>
       <p className="muted">{t('vendors.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([['Expiring', count('EXPIRING')], ['Expired', count('EXPIRED')], [t('vendors.inForce'), count('IN_FORCE')], [t('vendors.notStarted'), count('NOT_STARTED')], ['Paused', count('PAUSED')], [t('procurement.total'), everything.data?.length]] as const).map(([label, value]) => (
+        {([[t('vendors.expiring'), count('EXPIRING')], [t('vendors.expired'), count('EXPIRED')], [t('vendors.inForce'), count('IN_FORCE')], [t('vendors.notStarted'), count('NOT_STARTED')], [t('vendors.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -105,7 +105,7 @@ export function VendorsPage() {
                 <tr key={agreement.id} className={agreement.id === selectedId ? 'selected' : undefined}>
                   <td><button type="button" className="link" onClick={() => setSelectedId(agreement.id)}>{agreement.reference}</button></td>
                   <td>{vendorName(agreement.vendorId)}</td>
-                  <td>{agreement.kind}</td>
+                  <td>{enumValue(agreement.kind)}</td>
                   <td><StatusBadge status={agreement.standing} /></td>
                   <td>{agreement.endsOn}</td>
                   <td>{timeLeft(agreement, t)}</td>
@@ -125,7 +125,7 @@ export function VendorsPage() {
             {vendors.data?.map((vendor) => (
               <tr key={vendor.id}>
                 <td>{vendor.name}</td>
-                <td>{vendor.category}</td>
+                <td>{enumValue(vendor.category)}</td>
                 <td><StatusBadge status={vendor.status} /></td>
                 <td>
                   <button type="button" disabled={busy} onClick={() => void control(vendor)}>{vendor.status === 'ACTIVE' ? t('vendors.deactivate') : t('vendors.activate')}</button>
@@ -236,7 +236,7 @@ function NewAgreementForm({ vendors, onCreated, onCancel }: { vendors: Vendor[];
 }
 
 function AgreementDetail({ id, vendorName, onClose, onChanged }: { id: string; vendorName: (id: string) => string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale } = useI18n();
+  const { t, locale, enumValue } = useI18n();
   const { api } = useSession();
   const registry = vendorApi(api);
   const detail = useAsync<{ agreement: Agreement; trail: AuditEntry[] }>(async () => {
@@ -274,8 +274,8 @@ function AgreementDetail({ id, vendorName, onClose, onChanged }: { id: string; v
           <p><StatusBadge status={agreement.standing} /> <StatusBadge status={agreement.status} /></p>
           <dl>
             <dt>{t('vendors.vendor')}</dt><dd>{vendorName(agreement.vendorId)}</dd>
-            <dt>{t('ops.kind')}</dt><dd>{agreement.kind}</dd>
-            <dt>{t('vendors.inForce')}</dt><dd>{agreement.startsOn} to {agreement.endsOn} ({timeLeft(agreement, t)})</dd>
+            <dt>{t('ops.kind')}</dt><dd>{enumValue(agreement.kind)}</dd>
+            <dt>{t('vendors.inForce')}</dt><dd>{t('vendors.period', { from: agreement.startsOn, to: agreement.endsOn, left: timeLeft(agreement, t) })}</dd>
             <dt>{t('vendors.notice')}</dt><dd>{t('vendors.noticeText', { days: agreement.noticeDays })}{agreement.autoRenew ? t('vendors.autoRenewNote') : ''}</dd>
             {agreement.assetId && <><dt>{t('ops.asset')}</dt><dd><code>{agreement.assetId}</code></dd></>}
           </dl>
@@ -301,7 +301,7 @@ function AgreementDetail({ id, vendorName, onClose, onChanged }: { id: string; v
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

@@ -34,7 +34,7 @@ export function NetworkPage() {
       </div>
       <p className="muted">{t('network.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([['Full', count('FULL')], [t('network.nearlyFull'), count('NEAR_FULL')], ['OK', count('OK')], ['Retired', count('RETIRED')], [t('procurement.total'), everything.data?.length]] as const).map(([label, value]) => (
+        {([[t('network.full'), count('FULL')], [t('network.nearlyFull'), count('NEAR_FULL')], ['OK', count('OK')], [t('network.retired'), count('RETIRED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -63,7 +63,7 @@ export function NetworkPage() {
                   <td><code>{subnet.cidr}</code></td>
                   <td>{subnet.vlan ?? <span className="muted">-</span>}</td>
                   <td><StatusBadge status={subnet.level} /></td>
-                  <td>{subnet.used} of {subnet.usable}</td>
+                  <td>{t('common.of', { part: subnet.used, whole: subnet.usable })}</td>
                   <td>{subnet.free}</td>
                 </tr>
               ))}
@@ -199,7 +199,7 @@ function SubnetDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LanguageProvider } from '../i18n';
-import { fakeFetch, ORG, renderWithSession, type Handler } from '../test-utils';
+import { fakeFetch, ORG, renderWithSession, shownText, type Handler } from '../test-utils';
 import { IncidentsPage, parseIds } from './Incidents';
 import { IntegrationsPage } from './Integrations';
 import { KnowledgePage } from './Knowledge';
@@ -22,9 +22,9 @@ function inPortuguese(page: React.ReactElement, handler: Handler) {
 }
 
 /** Words an English sentence has and a Portuguese one does not: if one is on screen, some text was not translated. */
-const ENGLISH = /\b(the|with|from|yet|none|never|shown|loading|your|there|please|assigned|unassigned|comments?|history|close|cancel|resolve|reopen|apply|never mind|title|priority)\b/i;
+const ENGLISH = /\b(by|of|paused|version|reopened|publish|retire|published|draft|open|resolved|high|medium|low|the|with|from|yet|none|never|shown|loading|your|there|please|assigned|unassigned|comments?|history|close|cancel|resolve|reopen|apply|never mind|title|priority)\b/i;
 function expectNoEnglish() {
-  const text = document.body.textContent ?? '';
+  const text = shownText();
   expect(text.match(ENGLISH)?.[0], `English text on screen: ${text.slice(0, 400)}`).toBeUndefined();
 }
 

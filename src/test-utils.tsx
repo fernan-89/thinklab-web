@@ -53,6 +53,14 @@ export function renderWithSession(ui: ReactElement, impl: typeof fetch, session:
   );
 }
 
+/** Every text on the screen, one after the other with a space between them: `textContent` glues them, and a word glued to a number is not found as a word. */
+export function shownText(): string {
+  const texts: string[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) texts.push(walker.currentNode.textContent ?? '');
+  return texts.join(' ');
+}
+
 const b64url = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 /** A syntactically valid (unsigned) JWT with the given claims, for tests of what the app reads from a token. */
 export const jwtWith = (claims: object) => `${b64url({ alg: 'ES256' })}.${b64url(claims)}.signature`;
