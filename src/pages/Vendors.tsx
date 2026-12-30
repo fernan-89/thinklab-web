@@ -7,7 +7,7 @@ import {
 import { useSession } from '../auth/session';
 import { AuditTrail, DetailPanel, PauseOrResume, type DetailProps } from '../components/Detail';
 import { ProblemBanner, StatusBadge } from '../components/Feedback';
-import { filled, FormCard, SelectField, TextField, type CreateProps } from '../components/Form';
+import { CheckField, filled, FormCard, SelectField, TextField, type CreateProps } from '../components/Form';
 import { byId, ItemTable } from '../components/ItemTable';
 import { allOf, RegisterPage } from '../components/RegisterPage';
 import { useI18n, type Translate } from '../i18n';
@@ -140,7 +140,7 @@ function NewAgreementForm({ vendors, onCreated, onCancel }: CreateProps<Agreemen
       <TextField label={t('vendors.firstDay')} value={startsOn} onChange={setStartsOn} type="date" />
       <TextField label={t('vendors.lastDay')} value={endsOn} onChange={setEndsOn} type="date" />
       <TextField label={t('vendors.noticeInput')} value={noticeDays} onChange={setNoticeDays} inputMode="numeric" />
-      <label className="check"><input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} /> {t('vendors.renewsInput')}</label>
+      <CheckField label={t('vendors.renewsInput')} checked={autoRenew} onChange={setAutoRenew} />
     </FormCard>
   );
 }

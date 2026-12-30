@@ -3,28 +3,26 @@ import { discoveryApi } from '../api/services';
 import { ASSET_CATEGORIES, DISCOVERED_ITEM_STATUSES, type AssetCategory, type DiscoveredItem, type DiscoveredItemStatus } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { SelectFilter } from '../components/SelectFilter';
 import { LoadMore, Shown } from '../components/Shown';
+import { when } from '../format';
 import { useI18n } from '../i18n';
+import { useAction } from '../useAction';
 import { useList } from '../useList';
 
 export function DiscoveryPage() {
   const { t, status: statusLabel } = useI18n();
   const { api } = useSession();
   const discovery = discoveryApi(api);
-  const [status, setStatus] = useState<DiscoveredItemStatus | ''>('DISCOVERED');
-  const list = useList((part) => discovery.list({ status: status || undefined }, part), [status]);
+  const [status, setStatus] = useState<DiscoveredItemStatus | undefined>('DISCOVERED');
+  const list = useList((part) => discovery.list({ status }, part), [status]);
 
   return (
     <section>
       <h1>{t('nav.discovery')}</h1>
       <p className="muted">{t('discovery.intro')}</p>
       <div className="filters">
-        <select aria-label={t('common.status')} value={status} onChange={(e) => setStatus(e.target.value as DiscoveredItemStatus | '')}>
-          <option value="">{t('common.allStatuses')}</option>
-          {DISCOVERED_ITEM_STATUSES.map((s) => (
-            <option key={s} value={s}>{statusLabel(s)}</option>
-          ))}
-        </select>
+        <SelectFilter label={t('common.status')} any={t('common.allStatuses')} options={DISCOVERED_ITEM_STATUSES} text={statusLabel} value={status} onChange={setStatus} />
         <Shown list={list} text="discovery.count" />
       </div>
       <ProblemBanner error={list.error} />
@@ -44,21 +42,7 @@ function ItemCard({ item, onChanged }: { item: DiscoveredItem; onChanged: () => 
   const { api } = useSession();
   const discovery = discoveryApi(api);
   const [category, setCategory] = useState<AssetCategory | ''>(item.suggestedCategory ?? '');
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-
-  async function run(step: () => Promise<unknown>) {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await step();
-      onChanged();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure : new Error(String(failure)));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { run, busy, error } = useAction(onChanged);
 
   const attributes = Object.entries(item.rawAttributes ?? {});
   return (
@@ -68,7 +52,7 @@ function ItemCard({ item, onChanged }: { item: DiscoveredItem; onChanged: () => 
         <StatusBadge status={item.status} />
       </div>
       <p className="muted small">
-        {item.source} - <code>{item.externalKey}</code> - {t('discovery.lastSeen', { when: new Date(item.lastSeenAt).toLocaleString(locale) })}
+        {item.source} - <code>{item.externalKey}</code> - {t('discovery.lastSeen', { when: when(item.lastSeenAt, locale) ?? '' })}
       </p>
       {attributes.length > 0 && (
         <dl className="inline">
