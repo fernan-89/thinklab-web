@@ -58,7 +58,8 @@ export const pt: Record<MessageKey, string> = {
   'login.sso.ERR-FED-00400': 'Esse login expirou ou já foi usado. Comece de novo.',
   'login.sso.ERR-FED-00409': 'O login único não está habilitado para esta organização.',
   'login.sso.ERR-FED-00404': 'Esta organização não tem login único configurado.',
-  'login.sso.ERR-FED-00502': 'Não foi possível contatar o provedor de identidade. Tente de novo em instantes.',
+  'login.sso.ERR-FED-00502': 'O provedor de identidade deu uma resposta que não pode ser usada. Peça a um administrador que confira a configuração do login único.',
+  'login.sso.ERR-DEPENDENCY-00503': 'Algo de que o login precisa não está respondendo agora. Tente de novo em instantes.',
   'login.sso.ERR-FED-00503': 'O login único não está totalmente configurado no servidor.',
   'login.sso.fallback': 'O provedor de identidade não confirmou o seu login.',
 

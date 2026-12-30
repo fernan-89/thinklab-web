@@ -67,7 +67,8 @@ describe('LoginPage SSO', () => {
     ['ERR-FED-00400', 'expired or was already used'],
     ['ERR-FED-00409', 'not enabled'],
     ['ERR-FED-00404', 'no single sign-on set up'],
-    ['ERR-FED-00502', 'could not be reached'],
+    ['ERR-FED-00502', 'cannot be used'],
+    ['ERR-DEPENDENCY-00503', 'is not answering right now'],
     ['ERR-FED-00503', 'not fully configured'],
     ['ERR-OTHER-00001', 'could not confirm your sign-in'],
   ])('maps %s to a readable message', (code, text) => {
