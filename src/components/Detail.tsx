@@ -30,10 +30,15 @@ export function DetailPanel({ label, title, error, onClose, children }: { label:
 }
 
 /** Something an item has many of (samples, runs, addresses): a title, the first ones, and that there are more when there are. */
-export function DetailTable<T extends { id: string }>({ title, page, columns, empty }: { title: string; page: Page<T> | undefined; columns: readonly Column<T>[]; empty: string }) {
+export function DetailTable<T extends { id: string }>({ title, page, columns, empty, children }: {
+  title: string; page: Page<T> | undefined; columns: readonly Column<T>[]; empty: string;
+  /** What goes between the title and the table: a note, a filter. */
+  children?: ReactNode;
+}) {
   return (
     <>
       <h3>{title}</h3>
+      {children}
       <ItemTable label={title} items={page?.items} columns={columns} empty={empty} rowKey={byId} />
       <AndMore page={page} />
     </>
