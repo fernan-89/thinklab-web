@@ -242,7 +242,7 @@ dl.inline > div { display: flex; gap: 0.4rem; }
 .plan-card ul { margin: 0; padding-left: 1.1rem; }
 .plan-current { border-color: var(--positive); border-top-width: 4px; }
 .page-plan h2 { margin: 1.4rem 0 0.5rem; }
-.check { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; }
+.check, .form label.check { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; }
 
 /* Approval chain: the stages a request walks, one at a time. */
 .chain { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0; padding: 0; }
