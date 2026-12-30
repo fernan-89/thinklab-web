@@ -39,11 +39,11 @@ export function ProcurementPage() {
   const counted = summary.data;
   const inStatus = (status: OrderStatus) => counted && (counted.byStatus[status] ?? 0);
   const tiles: [string, number | undefined][] = [
-    ['Late', counted?.late],
+    [t('procurement.late'), counted?.late],
     [t('procurement.waiting'), inStatus('PENDING_APPROVAL')],
     [t('procurement.approvedNotPlaced'), inStatus('APPROVED')],
     [t('procurement.placed'), inStatus('ORDERED')],
-    [t('procurement.total'), counted?.total],
+    [t('common.total'), counted?.total],
   ];
 
   return (
@@ -81,7 +81,7 @@ export function ProcurementPage() {
       <div className="split">
         {list.data?.length === 0 && !list.loading ? <Empty>{t('procurement.noOrders')}</Empty> : (
           <table aria-label={t('procurement.orders')}>
-            <thead><tr><th>{t('vendors.reference')}</th><th>{t('common.status')}</th><th>{t('procurement.total')}</th><th>{t('procurement.received')}</th><th>{t('procurement.expected')}</th></tr></thead>
+            <thead><tr><th>{t('vendors.reference')}</th><th>{t('common.status')}</th><th>{t('common.total')}</th><th>{t('procurement.received')}</th><th>{t('procurement.expected')}</th></tr></thead>
             <tbody>
               {list.data?.map((order) => (
                 <tr key={order.id} className={order.id === selectedId ? 'selected' : undefined}>
@@ -233,7 +233,7 @@ function NewOrderForm({ onCreated, onCancel }: { onCreated: (order: PurchaseOrde
 }
 
 function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale } = useI18n();
+  const { t, locale, enumValue } = useI18n();
   const { api } = useSession();
   const orders = procurementApi(api);
   const detail = useAsync<{ order: PurchaseOrder; receipts: OrderReceipt[]; trail: AuditEntry[] }>(async () => {
@@ -273,7 +273,7 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
         <>
           <p><StatusBadge status={order.status} />{order.status === 'ORDERED' && <> <StatusBadge status={order.fulfilment} /></>}{order.late && <> <StatusBadge status="LATE" /></>}</p>
           <dl>
-            <dt>{t('procurement.total')}</dt><dd>{money(order.total, order.currency)}</dd>
+            <dt>{t('common.total')}</dt><dd>{money(order.total, order.currency)}</dd>
             <dt>{t('vendors.vendor')}</dt><dd className="code">{order.vendorId}</dd>
             <dt>{t('procurement.requester')}</dt><dd className="code">{order.requesterId}</dd>
             {order.expectedOn && <><dt>{t('procurement.expectedOnDetail')}</dt><dd>{order.expectedOn}</dd></>}
@@ -285,7 +285,7 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
             <tbody>
               {order.lines.map((line) => (
                 <tr key={line.lineNo}>
-                  <td>{line.lineNo}</td><td>{line.category}</td><td className="code">{line.item}</td><td>{line.unitPrice.toFixed(2)}</td><td>{line.quantity}</td><td>{line.received}</td><td>{line.remaining}</td>
+                  <td>{line.lineNo}</td><td>{enumValue(line.category)}</td><td className="code">{line.item}</td><td>{line.unitPrice.toFixed(2)}</td><td>{line.quantity}</td><td>{line.received}</td><td>{line.remaining}</td>
                 </tr>
               ))}
             </tbody>
@@ -332,7 +332,7 @@ function OrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

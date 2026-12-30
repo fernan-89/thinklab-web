@@ -88,10 +88,10 @@ function InboxCard({ request, onDecide }: { request: ApprovalRequest; onDecide: 
     <li className="card" aria-label={t('approvals.itemAria', { type: request.subjectType, id: short(request.subjectId) })}>
       <p>
         <strong>{request.subjectType}</strong> <code>{short(request.subjectId)}</code>
-        <span className="muted"> - {stageText(request, t)}`, ${t(request.requiredApprovals === 1 ? 'approvals.neededOne' : 'approvals.neededMany', { count: request.requiredApprovals })}`</span>
+        <span className="muted"> - {stageText(request, t)}, {t(request.requiredApprovals === 1 ? 'approvals.neededOne' : 'approvals.neededMany', { count: request.requiredApprovals })}</span>
       </p>
       <Chain request={request} />
-      <p className="muted">{t('approvals.askedBy')} <code>{short(request.requesterId)}</code> on {new Date(request.createdAt).toLocaleString(locale)}</p>
+      <p className="muted">{t('approvals.askedBy')} <code>{short(request.requesterId)}</code>, {new Date(request.createdAt).toLocaleString(locale)}</p>
       <div className="filters">
         <input aria-label={t('approvals.commentFor', { id: short(request.subjectId) })} placeholder={t('requests.commentOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />
         <button type="button" className="primary" disabled={busy} onClick={() => act('APPROVE')}>{t('requests.approve')}</button>
@@ -227,7 +227,7 @@ function PoliciesTab() {
             <h3>{policy.name} <span className="muted">({t(policy.stages.length === 1 ? 'approvals.stagesOne' : 'approvals.stagesMany', { count: policy.stages.length })})</span></h3>
             <ol>
               {policy.stages.map((stage, index) => (
-                <li key={index}>{stage.requiredApprovals} of {stage.eligibleApproverIds.length}: {stage.eligibleApproverIds.map(short).join(', ')}</li>
+                <li key={index}>{t('common.of', { part: stage.requiredApprovals, whole: stage.eligibleApproverIds.length })}: {stage.eligibleApproverIds.map(short).join(', ')}</li>
               ))}
             </ol>
           </li>

@@ -75,7 +75,7 @@ export function ServiceRequestsPage() {
 // ---------------------------------------------------------------- requests
 
 function RequestsTab() {
-  const { t, locale } = useI18n();
+  const { t, locale, enumValue } = useI18n();
   const { api, session } = useSession();
   const requests = serviceRequestApi(api);
   const me = session?.executor ?? '';
@@ -106,7 +106,7 @@ function RequestsTab() {
       <div className="filters">
         <select aria-label={t('common.status')} value={status} onChange={(e) => setStatus(e.target.value as RequestStatus | '')}>
           <option value="">{t('common.allStatuses')}</option>
-          {REQUEST_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {REQUEST_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <label className="check"><input type="checkbox" checked={openOnly && status === ''} disabled={status !== ''} onChange={(e) => setOpenOnly(e.target.checked)} /> {t('itsm.openOnly')}</label>
         <label className="check"><input type="checkbox" checked={mine} disabled={!isId(me)} onChange={(e) => setMine(e.target.checked)} /> {t('itsm.assignedToMe')}</label>
@@ -341,7 +341,7 @@ function RequestDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
               <ol className="audit">
                 {detail.data.trail.map((entry) => (
                   <li key={`${entry.occurredAt}-${entry.action}`}>
-                    <strong>{entry.action}</strong> by {entry.executor}
+                    <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                     <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
                   </li>
                 ))}
@@ -357,7 +357,7 @@ function RequestDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
 // ---------------------------------------------------------------- catalog
 
 function CatalogTab() {
-  const { t } = useI18n();
+  const { t, enumValue, action } = useI18n();
   const { api } = useSession();
   const requests = serviceRequestApi(api);
   const [status, setStatus] = useState<CatalogItemStatus | ''>('');
@@ -395,7 +395,7 @@ function CatalogTab() {
       <div className="filters">
         <select aria-label={t('requests.catalogStatus')} value={status} onChange={(e) => setStatus(e.target.value as CatalogItemStatus | '')}>
           <option value="">{t('common.allStatuses')}</option>
-          {CATALOG_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {CATALOG_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
       </div>
@@ -412,9 +412,9 @@ function CatalogTab() {
                 <td>{item.fulfilmentTargetHours} h</td>
                 <td>{item.approvalPolicyId ? <code>{short(item.approvalPolicyId)}</code> : <span className="muted">{t('itsm.none')}</span>}</td>
                 <td className="actions">
-                  {item.status === 'DRAFT' && <button type="button" disabled={busy || editing !== undefined} onClick={() => setEditing(item)}>Edit {item.code}</button>}
-                  {item.status === 'DRAFT' && <button type="button" disabled={busy} onClick={() => void control(item, 'publish')}>Publish {item.code}</button>}
-                  {item.status === 'PUBLISHED' && <button type="button" disabled={busy} onClick={() => void control(item, 'retire')}>Retire {item.code}</button>}
+                  {item.status === 'DRAFT' && <button type="button" disabled={busy || editing !== undefined} onClick={() => setEditing(item)}>{t('common.edit')} {item.code}</button>}
+                  {item.status === 'DRAFT' && <button type="button" disabled={busy} onClick={() => void control(item, 'publish')}>{action('Publish')} {item.code}</button>}
+                  {item.status === 'PUBLISHED' && <button type="button" disabled={busy} onClick={() => void control(item, 'retire')}>{action('Retire')} {item.code}</button>}
                 </td>
               </tr>
             ))}

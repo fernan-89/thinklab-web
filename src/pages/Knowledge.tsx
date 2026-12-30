@@ -22,7 +22,7 @@ export function parseKeywords(text: string): string[] {
 }
 
 export function KnowledgePage() {
-  const { t, locale } = useI18n();
+  const { t, locale, enumValue } = useI18n();
   const { api } = useSession();
   const knowledge = knowledgeApi(api);
   const [q, setQ] = useState('');
@@ -59,11 +59,11 @@ export function KnowledgePage() {
         <input type="search" aria-label={t('kb.search')} placeholder={t('kb.searchPlaceholder')} value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label={t('common.status')} value={status} onChange={(e) => setStatus(e.target.value as ArticleStatus | '')}>
           <option value="">{t('common.allStatuses')}</option>
-          {ARTICLE_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {ARTICLE_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <select aria-label={t('kb.visibility')} value={visibility} onChange={(e) => setVisibility(e.target.value as ArticleVisibility | '')}>
           <option value="">{t('kb.anyAudience')}</option>
-          {ARTICLE_VISIBILITIES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {ARTICLE_VISIBILITIES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <input type="search" aria-label={t('kb.keyword')} placeholder={t('kb.keyword')} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
         <input type="search" aria-label={t('kb.aboutProblem')} placeholder={t('kb.aboutProblemId')} value={problem} onChange={(e) => setProblem(e.target.value)} />
@@ -226,7 +226,7 @@ function ArticleDetail({ id, onClose, onChanged, onOpen }: { id: string; onClose
       {article && (
         <>
           <p>
-            <StatusBadge status={article.status} /> <StatusBadge status={article.visibility} /> <span className="muted">version {article.version}</span>
+            <StatusBadge status={article.status} /> <StatusBadge status={article.visibility} /> <span className="muted">{t('kb.versionOf', { version: article.version })}</span>
           </p>
           {article.status === 'DRAFT' && article.reviewComment && (
             <div className="banner" role="status"><strong>{t('itsm.sentBack')}</strong> {article.reviewComment}</div>
@@ -274,7 +274,7 @@ function ArticleDetail({ id, onClose, onChanged, onOpen }: { id: string; onClose
               <ul>
                 {detail.data.versions.map((version) => (
                   <li key={version.id}>
-                    {version.id === id ? <strong>Version {version.version}</strong> : <button type="button" className="link" onClick={() => onOpen(version.id)}>Version {version.version}</button>}
+                    {version.id === id ? <strong>{t('kb.versionNumber', { version: version.version })}</strong> : <button type="button" className="link" onClick={() => onOpen(version.id)}>{t('kb.versionNumber', { version: version.version })}</button>}
                     {' '}<StatusBadge status={version.status} />
                   </li>
                 ))}
@@ -288,7 +288,7 @@ function ArticleDetail({ id, onClose, onChanged, onOpen }: { id: string; onClose
               <ol className="audit">
                 {detail.data.trail.map((entry) => (
                   <li key={`${entry.occurredAt}-${entry.action}`}>
-                    <strong>{entry.action}</strong> by {entry.executor}
+                    <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                     <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
                   </li>
                 ))}

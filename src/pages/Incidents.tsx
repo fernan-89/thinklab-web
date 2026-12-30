@@ -41,7 +41,7 @@ function Sla({ label, sla }: { label: string; sla?: IncidentSla }) {
 }
 
 export function IncidentsPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, enumValue } = useI18n();
   const { api, session } = useSession();
   const incidents = incidentApi(api);
   const me = session?.executor ?? '';
@@ -74,11 +74,11 @@ export function IncidentsPage() {
       <div className="filters">
         <select aria-label={t('common.status')} value={status} onChange={(e) => setStatus(e.target.value as IncidentStatus | '')}>
           <option value="">{t('common.allStatuses')}</option>
-          {INCIDENT_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {INCIDENT_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <select aria-label={t('itsm.priority')} value={priority} onChange={(e) => setPriority(e.target.value as IncidentPriority | '')}>
           <option value="">{t('itsm.allPriorities')}</option>
-          {INCIDENT_PRIORITIES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {INCIDENT_PRIORITIES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <label className="check"><input type="checkbox" checked={openOnly && status === ''} disabled={status !== ''} onChange={(e) => setOpenOnly(e.target.checked)} /> {t('itsm.openOnly')}</label>
         <label className="check"><input type="checkbox" checked={mine} disabled={!isId(me)} onChange={(e) => setMine(e.target.checked)} /> {t('itsm.assignedToMe')}</label>
@@ -111,7 +111,7 @@ export function IncidentsPage() {
 }
 
 function NewIncidentForm({ me, onCreated, onCancel }: { me: string; onCreated: (incident: Incident) => void; onCancel: () => void }) {
-  const { t } = useI18n();
+  const { t, enumValue } = useI18n();
   const { api } = useSession();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -148,10 +148,10 @@ function NewIncidentForm({ me, onCreated, onCancel }: { me: string; onCreated: (
       <label>{t('itsm.title')}<input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} /></label>
       <label>{t('itsm.descriptionNoPersonal')}<textarea value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} /></label>
       <label>{t('itsm.impact')}
-        <select value={impact} onChange={(e) => setImpact(e.target.value as IncidentImpact)}>{INCIDENT_LEVELS.map((v) => <option key={v} value={v}>{v}</option>)}</select>
+        <select value={impact} onChange={(e) => setImpact(e.target.value as IncidentImpact)}>{INCIDENT_LEVELS.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select>
       </label>
       <label>{t('itsm.urgency')}
-        <select value={urgency} onChange={(e) => setUrgency(e.target.value as IncidentImpact)}>{INCIDENT_LEVELS.map((v) => <option key={v} value={v}>{v}</option>)}</select>
+        <select value={urgency} onChange={(e) => setUrgency(e.target.value as IncidentImpact)}>{INCIDENT_LEVELS.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select>
       </label>
       <p className="muted" role="status">{t('incidents.priorityWillBe')} <strong>{previewPriority(impact, urgency)}</strong> {t('incidents.derived')}</p>
       <label>{t('incidents.assetIds')}<textarea value={assets} onChange={(e) => setAssets(e.target.value)} /></label>
@@ -169,7 +169,7 @@ function NewIncidentForm({ me, onCreated, onCancel }: { me: string; onCreated: (
 type Pending = 'hold' | 'resolve' | 'reopen' | 'priority' | undefined;
 
 function IncidentDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale, action: actionLabel } = useI18n();
+  const { t, locale, action: actionLabel, enumValue } = useI18n();
   const { api } = useSession();
   const incidents = incidentApi(api);
   const detail = useAsync<{ incident: Incident; trail: AuditEntry[] | undefined }>(async () => {
@@ -251,12 +251,12 @@ function IncidentDetail({ id, onClose, onChanged }: { id: string; onClose: () =>
         <>
           <p>
             <StatusBadge status={incident.priority} /> <StatusBadge status={incident.status} />
-            {incident.reopenCount > 0 && <span className="muted"> reopened {incident.reopenCount} time{incident.reopenCount === 1 ? '' : 's'}</span>}
+            {incident.reopenCount > 0 && <span className="muted"> {t(incident.reopenCount === 1 ? 'itsm.reopenedOnce' : 'itsm.reopenedTimes', { count: incident.reopenCount })}</span>}
           </p>
           <p><Sla label={t('incidents.response')} sla={incident.response} /> <Sla label={t('itsm.resolution')} sla={incident.resolution} /></p>
           <p>{incident.description}</p>
           <dl>
-            <dt>{t('itsm.impactUrgency')}</dt><dd>{incident.impact} / {incident.urgency}</dd>
+            <dt>{t('itsm.impactUrgency')}</dt><dd>{enumValue(incident.impact)} / {enumValue(incident.urgency)}</dd>
             <dt>{t('itsm.reportedBy')}</dt><dd><code>{short(incident.requesterId)}</code></dd>
             <dt>{t('itsm.assignee')}</dt><dd>{incident.assigneeId ? <code>{short(incident.assigneeId)}</code> : t('itsm.unassigned')}</dd>
             <dt>{t('itsm.affectedAssets')}</dt><dd>{incident.affectedAssetIds.length === 0 ? t('itsm.none') : incident.affectedAssetIds.map((asset) => <code key={asset}>{short(asset)} </code>)}</dd>
@@ -287,8 +287,8 @@ function IncidentDetail({ id, onClose, onChanged }: { id: string; onClose: () =>
               )}
               {pending === 'priority' && (
                 <>
-                  <label>{t('itsm.impact')}<select value={impact} onChange={(e) => setImpact(e.target.value as IncidentImpact)}>{INCIDENT_LEVELS.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
-                  <label>{t('itsm.urgency')}<select value={urgency} onChange={(e) => setUrgency(e.target.value as IncidentImpact)}>{INCIDENT_LEVELS.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
+                  <label>{t('itsm.impact')}<select value={impact} onChange={(e) => setImpact(e.target.value as IncidentImpact)}>{INCIDENT_LEVELS.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select></label>
+                  <label>{t('itsm.urgency')}<select value={urgency} onChange={(e) => setUrgency(e.target.value as IncidentImpact)}>{INCIDENT_LEVELS.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select></label>
                   <p className="muted" role="status">{t('itsm.priorityWouldBecome')} <strong>{previewPriority(impact, urgency)}</strong>.</p>
                 </>
               )}
@@ -331,7 +331,7 @@ function IncidentDetail({ id, onClose, onChanged }: { id: string; onClose: () =>
               <ol className="audit">
                 {detail.data.trail.map((entry) => (
                   <li key={`${entry.occurredAt}-${entry.action}`}>
-                    <strong>{entry.action}</strong> by {entry.executor}
+                    <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                     <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
                   </li>
                 ))}

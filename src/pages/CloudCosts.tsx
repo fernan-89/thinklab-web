@@ -47,7 +47,7 @@ export function CloudCostsPage() {
       </div>
       <p className="muted">{t('cloudcosts.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([[t('cloudcosts.overBudget'), count('OVER_BUDGET')], [t('cloudcosts.nearBudget'), count('NEAR_BUDGET')], ['OK', count('OK')], [t('cloudcosts.nothingThisMonth'), count('NO_DATA')], ['Paused', count('PAUSED')], [t('procurement.total'), everything.data?.length]] as const).map(([label, value]) => (
+        {([[t('cloudcosts.overBudget'), count('OVER_BUDGET')], [t('cloudcosts.nearBudget'), count('NEAR_BUDGET')], ['OK', count('OK')], [t('cloudcosts.nothingThisMonth'), count('NO_DATA')], [t('ops.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -226,7 +226,7 @@ function AccountDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

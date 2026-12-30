@@ -189,7 +189,7 @@ function ConnectionDetail({ connection, onClose, onChanged }: { connection: Conn
           <ol className="audit">
             {trail.data?.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}
@@ -201,7 +201,7 @@ function ConnectionDetail({ connection, onClose, onChanged }: { connection: Conn
 }
 
 function LinksPanel({ connections }: { connections: Connection[] }) {
-  const { t, locale } = useI18n();
+  const { t, locale, enumValue } = useI18n();
   const { api } = useSession();
   const connector = connectorApi(api);
   const [connectionId, setConnectionId] = useState('');
@@ -235,7 +235,7 @@ function LinksPanel({ connections }: { connections: Connection[] }) {
         </select>
         <select aria-label={t('integrations.linkStatus')} value={status} onChange={(e) => setStatus(e.target.value as LinkStatus | '')}>
           <option value="">{t('common.allStatuses')}</option>
-          {LINK_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+          {LINK_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
         </select>
         <Shown list={list} />
       </div>
@@ -265,7 +265,7 @@ function LinksPanel({ connections }: { connections: Connection[] }) {
 }
 
 function LinkForm({ connections, onDone, onAttempted, onCancel }: { connections: Connection[]; onDone: () => void; onAttempted: () => void; onCancel: () => void }) {
-  const { t } = useI18n();
+  const { t, enumValue } = useI18n();
   const { api } = useSession();
   const [connectionId, setConnectionId] = useState(connections[0]?.id ?? '');
   const [subjectType, setSubjectType] = useState<LinkSubjectType>('INCIDENT');
@@ -298,7 +298,7 @@ function LinkForm({ connections, onDone, onAttempted, onCancel }: { connections:
         <select value={connectionId} onChange={(e) => setConnectionId(e.target.value)}>{connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
       </label>
       <label>{t('integrations.kindOfItem')}
-        <select value={subjectType} onChange={(e) => setSubjectType(e.target.value as LinkSubjectType)}>{LINK_SUBJECT_TYPES.map((v) => <option key={v} value={v}>{v}</option>)}</select>
+        <select value={subjectType} onChange={(e) => setSubjectType(e.target.value as LinkSubjectType)}>{LINK_SUBJECT_TYPES.map((v) => <option key={v} value={v}>{enumValue(v)}</option>)}</select>
       </label>
       <label>{t('integrations.itemId')}<input value={subjectId} onChange={(e) => setSubjectId(e.target.value)} /></label>
       <p className="muted small">{t('integrations.sentWarning')}</p>
@@ -371,7 +371,7 @@ function LinkDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

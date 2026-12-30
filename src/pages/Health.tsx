@@ -15,7 +15,7 @@ function toError(failure: unknown): Error {
 const optionalNumber = (value: string): number | undefined => (value.trim() === '' ? undefined : Number(value));
 
 export function HealthPage() {
-  const { t, status: statusLabel } = useI18n();
+  const { t, status: statusLabel, locale } = useI18n();
   const { api } = useSession();
   const health = healthApi(api);
   const [healthFilter, setHealthFilter] = useState<Health | ''>('');
@@ -35,7 +35,7 @@ export function HealthPage() {
       </div>
       <p className="muted">{t('health.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([['Up', summary.data?.up], ['Down', summary.data?.down], [t('health.notKnownYet'), summary.data?.unknown], ['Paused', summary.data?.paused], ['Total', summary.data?.total]] as const).map(([label, value]) => (
+        {([[t('health.up'), summary.data?.up], [t('health.down'), summary.data?.down], [t('health.notKnownYet'), summary.data?.unknown], [t('ops.paused'), summary.data?.paused], [t('common.total'), summary.data?.total]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -64,7 +64,7 @@ export function HealthPage() {
                   <td>{check.type}</td>
                   <td><code>{check.target}</code></td>
                   <td><StatusBadge status={check.health} /></td>
-                  <td>{check.lastCheckedAt ? <>{new Date(check.lastCheckedAt).toLocaleTimeString()} ({check.lastLatencyMillis ?? '-'} ms){check.lastError ? <span className="field-error"> {check.lastError}</span> : null}</> : <span className="muted">{t('health.notYet')}</span>}</td>
+                  <td>{check.lastCheckedAt ? <>{new Date(check.lastCheckedAt).toLocaleTimeString(locale)} ({check.lastLatencyMillis ?? '-'} ms){check.lastError ? <span className="field-error"> {check.lastError}</span> : null}</> : <span className="muted">{t('health.notYet')}</span>}</td>
                   <td><StatusBadge status={check.status} /></td>
                 </tr>
               ))}
@@ -188,7 +188,7 @@ function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
               <tbody>
                 {detail.data?.results.items.map((result) => (
                   <tr key={result.at}>
-                    <td>{new Date(result.at).toLocaleTimeString()}</td>
+                    <td>{new Date(result.at).toLocaleTimeString(locale)}</td>
                     <td>{result.ok ? 'up' : <span className="field-error">{result.error}</span>}</td>
                     <td>{result.statusCode ?? '-'}</td>
                     <td>{result.latencyMillis} ms</td>
@@ -202,7 +202,7 @@ function CheckDetail({ id, onClose, onChanged }: { id: string; onClose: () => vo
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}

@@ -38,7 +38,7 @@ export function BackupsPage() {
       </div>
       <p className="muted">{t('backups.intro')}</p>
       <div className="tiles" aria-label={t('ops.summary')}>
-        {([['Protected', count('OK')], [t('backups.noBackupYet'), count('NEVER')], [t('backups.pastRpo'), count('RPO_BREACHED')], ['Paused', count('PAUSED')], ['Total', everything.data?.length]] as const).map(([label, value]) => (
+        {([[t('backups.protected'), count('OK')], [t('backups.noBackupYet'), count('NEVER')], [t('backups.pastRpo'), count('RPO_BREACHED')], [t('ops.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
           <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
         ))}
       </div>
@@ -200,7 +200,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
               <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> by {entry.executor}
+                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
                 <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
               </li>
             ))}
