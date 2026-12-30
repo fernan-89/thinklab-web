@@ -102,6 +102,12 @@ for (const path of PAGES) {
   const t = await open('after', '/topology', PHONE);
   check('topology on a phone: its panel stays in the page', (await t.locator('aside.detail').evaluate((e) => getComputedStyle(e).position)) === 'static');
 }
+{
+  const page = await open('after', '/incidents?item=p0', PHONE);
+  const box = page.getByLabel('Nota interna (só equipe)');
+  const tick = await box.boundingBox(), label = await box.locator('..').boundingBox();
+  check('a checkbox in a form is beside its text', label.height < 40 && tick.x - label.x < 5, JSON.stringify([tick, label]));
+}
 for (const [path, name] of [['/incidents', 'incidentes'], ['/capacity', 'capacidade']]) {
   for (const [build, when] of [['master', 'antes'], ['after', 'depois']]) {
     for (const theme of ['light', 'dark']) {
