@@ -17,7 +17,7 @@ describe('a link to one item', () => {
     ['/licenses', 'it-license-registry/v1/x1/retrieve'],
     ['/procurement', 'it-procurement/v1/x1/retrieve'],
   ])('opens it on %s', async (page, read) => {
-    const { impl, calls } = fakeFetch((r) => (r.url.pathname.includes('/x1/') ? undefined : { body: r.url.pathname.includes('/summary/') ? { byPresence: {}, byState: {}, byProvider: {}, byKind: {} } : [] }));
+    const { impl, calls } = fakeFetch((r) => (r.url.pathname.includes('/x1/') ? undefined : { body: r.url.pathname.includes('/summary/') ? { byPresence: {}, byState: {}, byProvider: {}, byKind: {}, byStatus: {} } : [] }));
     renderWithSession(<App />, impl, undefined, itemPath(page, 'x1'));
 
     await waitFor(() => expect(calls.map((call) => call.url.pathname)).toContain(`/api/${read}`));

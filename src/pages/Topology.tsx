@@ -8,6 +8,7 @@ import type { MessageKey } from '../i18n/en';
 import { GraphView } from '../topology/GraphView';
 import { layoutGraph } from '../topology/layout';
 import { useAsync } from '../useAsync';
+import { everyPart } from '../useList';
 
 const DIRECTIONS: { value: TraversalDirection; label: MessageKey; hint: MessageKey }[] = [
   { value: 'UPSTREAM', label: 'topology.upstream', hint: 'topology.upstreamHint' },
@@ -24,8 +25,11 @@ export function TopologyPage() {
   const [maxHops, setMaxHops] = useState(3);
 
   const graph = useAsync(async () => {
-    const [nodes, edges] = await Promise.all([topology.nodes({ status: 'ACTIVE' }), topology.edges({ status: 'ACTIVE' })]);
-    return { nodes, edges };
+    const [nodes, edges] = await Promise.all([
+      everyPart((part) => topology.nodes({ status: 'ACTIVE' }, part)),
+      everyPart((part) => topology.edges({ status: 'ACTIVE' }, part)),
+    ]);
+    return { nodes: nodes.items, edges: edges.items };
   }, []);
   const layout = useMemo(() => layoutGraph(graph.data?.nodes ?? [], graph.data?.edges ?? []), [graph.data]);
 

@@ -7,7 +7,9 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 import { useI18n } from '../i18n';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,8 +85,8 @@ function RequestsTab() {
   const [selectedId, setSelectedId] = useState<string>();
   const [creating, setCreating] = useState(false);
 
-  const list = useAsync(
-    () => requests.list({ status: status || undefined, openOnly: openOnly && status === '', assigneeId: mine && isId(me) ? me : undefined }),
+  const list = useList(
+    (part) => requests.list({ status: status || undefined, openOnly: openOnly && status === '', assigneeId: mine && isId(me) ? me : undefined }, part),
     [status, openOnly, mine, me],
   );
 
@@ -108,7 +110,7 @@ function RequestsTab() {
         </select>
         <label className="check"><input type="checkbox" checked={openOnly && status === ''} disabled={status !== ''} onChange={(e) => setOpenOnly(e.target.checked)} /> {t('itsm.openOnly')}</label>
         <label className="check"><input type="checkbox" checked={mine} disabled={!isId(me)} onChange={(e) => setMine(e.target.checked)} /> {t('itsm.assignedToMe')}</label>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
@@ -130,6 +132,7 @@ function RequestsTab() {
         )}
         {selectedId && <RequestDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
+      <LoadMore list={list} />
     </>
   );
 }

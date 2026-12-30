@@ -25,7 +25,12 @@ const band = (over: Record<string, unknown> = {}) => ({
   id: 'b1', organisationId: ORG, currency: 'BRL', fromAmount: 0, policyId: 'p-0001', status: 'ACTIVE', createdAt: '2026-11-11T10:00:00Z', createdBy: 'admin', ...over,
 });
 
-function server(orders: Record<string, unknown>[] = [order()], extra: Handler = () => undefined, receiptList: unknown[] = [], bandList: unknown[] = [band()]) {
+const summaryOf = (orders: Record<string, unknown>[]) => ({
+  total: orders.length, late: orders.filter((o) => o.late).length,
+  byStatus: orders.reduce<Record<string, number>>((counts, o) => ({ ...counts, [String(o.status)]: (counts[String(o.status)] ?? 0) + 1 }), {}),
+});
+
+function server(orders: Record<string, unknown>[] = [order()], extra: Handler = () => undefined, receiptList: unknown[] = [], bandList: unknown[] = [band()], counted?: unknown) {
   const handler: Handler = (r) => {
     const custom = extra(r);
     if (custom) return custom;
@@ -34,6 +39,7 @@ function server(orders: Record<string, unknown>[] = [order()], extra: Handler = 
     if (r.method === 'GET' && path.endsWith('/band/retrieve')) return { body: bandList };
     if (r.method === 'POST' && path.endsWith('/band/initiate')) return { status: 201, body: band({ id: 'b2' }) };
     if (r.method === 'PUT' && path.endsWith('/control/retire')) return { status: 204 };
+    if (path.endsWith('/summary/retrieve')) return { body: counted ?? summaryOf(orders) };
     if (path.endsWith('/receipt/retrieve')) return { body: receiptList };
     if (r.method === 'POST' && path.endsWith('/receipt/initiate')) return { status: 201, body: receipts[0] };
     if (r.method === 'POST' && path.endsWith('/initiate')) return { status: 201, body: order({ id: 'o2', reference: (r.body as { reference: string }).reference }) };
@@ -69,6 +75,23 @@ describe('the list and the summary', () => {
     expect(tiles.getByText('Waiting for approval').previousElementSibling).toHaveTextContent('1');
     expect(tiles.getByText('Approved, not placed').previousElementSibling).toHaveTextContent('1');
     expect(tiles.getByText('Placed').previousElementSibling).toHaveTextContent('1');
+  });
+
+  it('takes the numbers from the service, not from the orders on the screen, and says that there are more than the hundred it shows', async () => {
+    const orders = Array.from({ length: 101 }, (_, i) => order({ id: `o${i}`, reference: `PO-${i}` }));
+    const { impl, calls } = fakeFetch(server(orders, undefined, [], [band()], { total: 1203, byStatus: { DRAFT: 3, ORDERED: 1200 }, late: 7 }));
+    renderWithSession(<ProcurementPage />, impl, me);
+
+    expect(await screen.findByText('100 most recent, there are more')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'PO-99' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'PO-100' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    expect(calls.find((c) => c.url.pathname.endsWith('/v1/retrieve'))!.url.search).toBe('?limit=101');
+    const tiles = within(screen.getByLabelText('Summary'));
+    expect(tiles.getByText('Total').previousElementSibling).toHaveTextContent('1203');
+    expect(tiles.getByText('Placed').previousElementSibling).toHaveTextContent('1200');
+    expect(tiles.getByText('Late').previousElementSibling).toHaveTextContent('7');
+    expect(tiles.getByText('Approved, not placed').previousElementSibling).toHaveTextContent('0');
   });
 
   it('filters by status, currency, receiving state and lateness, and says so when nothing matches', async () => {

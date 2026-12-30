@@ -3,8 +3,11 @@ import { ASSET_ACTIONS, assetApi, type AssetAction } from '../api/services';
 import { ASSET_CATEGORIES, ASSET_STATUSES, type Asset, type AssetCategory, type AssetStatus, type AuditEntry } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useI18n } from '../i18n';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
+import { useSettled } from '../useSettled';
 import { NewAssetForm } from './NewAssetForm';
 
 export function AssetsPage() {
@@ -17,11 +20,9 @@ export function AssetsPage() {
   const [selectedId, setSelectedId] = useState<string>();
   const [creating, setCreating] = useState(false);
 
-  const list = useAsync(() => assets.list({ status: status || undefined, category: category || undefined }), [status, category]);
-  const needle = query.trim().toLowerCase();
-  const rows = (list.data ?? []).filter(
-    (asset) => !needle || asset.name.toLowerCase().includes(needle) || asset.serialNumber.toLowerCase().includes(needle),
-  );
+  const search = useSettled(query.trim());
+  const list = useList((part) => assets.list({ status: status || undefined, category: category || undefined, search: search || undefined }, part), [status, category, search]);
+  const rows = list.data ?? [];
 
   return (
     <section>
@@ -53,7 +54,7 @@ export function AssetsPage() {
             <option key={c} value={c}>{c}</option>
           ))}
         </select>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: rows.length })}</span>
+        <Shown list={list} />
       </div>
 
       <ProblemBanner error={list.error} />
@@ -82,6 +83,7 @@ export function AssetsPage() {
           <AssetDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />
         )}
       </div>
+      <LoadMore list={list} />
     </section>
   );
 }

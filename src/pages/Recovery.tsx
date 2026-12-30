@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import type { Page } from '../api/client';
 import { drApi } from '../api/services';
 import {
   EXERCISE_FAILURE_REASONS, EXERCISE_KINDS, EXERCISE_OUTCOMES, POLICY_STATUSES, READINESSES, RECOVERY_STRATEGIES,
@@ -7,6 +8,7 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
@@ -150,7 +152,7 @@ function PlanDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
   const { t, locale, label: optionLabel, enumValue, status: statusLabel } = useI18n();
   const { api } = useSession();
   const dr = drApi(api);
-  const detail = useAsync<{ plan: RecoveryPlan; exercises: RecoveryExercise[]; trail: AuditEntry[] }>(async () => {
+  const detail = useAsync<{ plan: RecoveryPlan; exercises: Page<RecoveryExercise>; trail: AuditEntry[] }>(async () => {
     const [plan, exercises, trail] = await Promise.all([dr.retrieve(id), dr.exercises({ planId: id }), dr.auditLog(id)]);
     return { plan, exercises, trail };
   }, [id]);
@@ -201,11 +203,11 @@ function PlanDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
           </div>
           {reporting && <ReportExerciseForm planId={id} onCancel={() => setReporting(false)} onReported={() => { setReporting(false); detail.reload(); onChanged(); }} />}
           <h3>{t('recovery.recentExercises')}</h3>
-          {detail.data?.exercises.length === 0 ? <Empty>{t('recovery.noExercises')}</Empty> : (
+          {detail.data?.exercises.items.length === 0 ? <Empty>{t('recovery.noExercises')}</Empty> : (
             <table aria-label={t('recovery.recentExercises')}>
               <thead><tr><th>{t('ops.started')}</th><th>{t('ops.kind')}</th><th>{t('ops.result')}</th><th>{t('backups.took')}</th><th>{t('recovery.dataLost')}</th><th>{t('ops.by')}</th></tr></thead>
               <tbody>
-                {detail.data?.exercises.map((entry) => (
+                {detail.data?.exercises.items.map((entry) => (
                   <tr key={entry.id}>
                     <td>{new Date(entry.startedAt).toLocaleString(locale)}</td>
                     <td>{optionLabel(kindEnglish(entry.kind))}</td>
@@ -218,6 +220,7 @@ function PlanDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
               </tbody>
             </table>
           )}
+          <AndMore page={detail.data?.exercises} />
           <h3>{t('itsm.history')}</h3>
           <ol className="audit">
             {detail.data?.trail.map((entry) => (

@@ -1,5 +1,5 @@
 import type { MessageKey } from '../i18n/en';
-import type { ApiClient } from './client';
+import type { ApiClient, Part } from './client';
 import type {
   Asset, AssetCategory, AssetStatus, AuditEntry, BlastRadius, ChainIntegrity, DiscoveredItem, DiscoveredItemStatus, Entitlement, LedgerEntry,
   CheckStatus, CheckType, Health, HealthCheck, HealthSummary, ProbeResult,
@@ -9,7 +9,7 @@ import type {
   License, LicenseInput, LicenseLevel, LicenseUnit, UsageReport,
   CloudAccount, CloudAccountInput, CloudProvider, CostCurrency, CostLevel, CostReport,
   CapacityForecast, CapacityLevel, CapacityMetric, CapacityPolicy, CapacityPolicyInput, CapacitySample,
-  BackupPolicy, BackupPolicyInput, OrderFulfilment, OrderReceipt, OrderStatus, PurchaseOrder, PurchaseOrderInput, CloudResource, ResourceKind, ResourcePresence, ResourceProvider, ResourceState, ResourceSummary, BackupRun, ExerciseKind, ExerciseOutcome, PolicyStatus, Protection, Readiness, RecoveryExercise, RecoveryExerciseInput, RecoveryPlan,
+  BackupPolicy, BackupPolicyInput, OrderFulfilment, OrderReceipt, OrderStatus, OrderSummary, PurchaseOrder, PurchaseOrderInput, CloudResource, ResourceKind, ResourcePresence, ResourceProvider, ResourceState, ResourceSummary, BackupRun, ExerciseKind, ExerciseOutcome, PolicyStatus, Protection, Readiness, RecoveryExercise, RecoveryExerciseInput, RecoveryPlan,
   RecoveryPlanInput, RunKind, RunOutcome,
   Alert, AlertClass, ApprovalBand, ApprovalBandInput, AlertComponent, AlertRule, AlertRuleInput, AlertStatus, Evaluation, MaintenanceWindow, MaintenanceWindowInput,
   Connection, ConnectionCheck, ConnectionProvider, LinkStatus, LinkSubjectType, TicketLink,
@@ -69,15 +69,16 @@ export const authApi = (api: ApiClient) => ({
 export const assetApi = (api: ApiClient) => ({
   create: (body: { name: string; category: AssetCategory; serialNumber: string; specifications: Record<string, string> }) =>
     api.post<Asset>(`${ASSETS}/initiate`, body),
-  list: (filter: { status?: AssetStatus; category?: AssetCategory }) => api.get<Asset[]>(`${ASSETS}/retrieve`, filter),
+  /** `search` is looked for in the name and in the serial number, by the service. */
+  list: (filter: { status?: AssetStatus; category?: AssetCategory; search?: string }, part?: Part) => api.getPage<Asset>(`${ASSETS}/retrieve`, filter, part),
   retrieve: (id: string) => api.get<Asset>(`${ASSETS}/${id}/retrieve`),
   auditLog: (id: string) => api.get<AuditEntry[]>(`${ASSETS}/${id}/audit-log/retrieve`),
   control: (id: string, action: AssetAction) => api.put(`${ASSETS}/${id}/control/${action}`),
 });
 
 export const discoveryApi = (api: ApiClient) => ({
-  list: (filter: { status?: DiscoveredItemStatus; source?: string; category?: AssetCategory }) =>
-    api.get<DiscoveredItem[]>(`${DISCOVERY}/retrieve`, filter),
+  list: (filter: { status?: DiscoveredItemStatus; source?: string; category?: AssetCategory }, part?: Part) =>
+    api.getPage<DiscoveredItem>(`${DISCOVERY}/retrieve`, filter, part),
   claim: (id: string) => api.put(`${DISCOVERY}/${id}/review/claim`),
   reviewUpdate: (id: string, update: { suggestedCategory?: AssetCategory; matchedAssetId?: string }) =>
     api.put(`${DISCOVERY}/${id}/review/update`, update),
@@ -86,16 +87,16 @@ export const discoveryApi = (api: ApiClient) => ({
 });
 
 export const topologyApi = (api: ApiClient) => ({
-  nodes: (filter: { nodeType?: string; status?: string } = {}) => api.get<TopologyNode[]>(`${TOPOLOGY}/retrieve`, filter),
-  edges: (filter: { relationshipType?: string; nodeId?: string; status?: string } = {}) =>
-    api.get<TopologyEdge[]>(`${TOPOLOGY}/edge/retrieve`, filter),
+  nodes: (filter: { nodeType?: string; status?: string }, part?: Part) => api.getPage<TopologyNode>(`${TOPOLOGY}/retrieve`, filter, part),
+  edges: (filter: { relationshipType?: string; nodeId?: string; status?: string }, part?: Part) =>
+    api.getPage<TopologyEdge>(`${TOPOLOGY}/edge/retrieve`, filter, part),
   blastRadius: (nodeId: string, direction: TraversalDirection, maxHops: number) =>
     api.get<BlastRadius>(`${TOPOLOGY}/${nodeId}/blast-radius/retrieve`, { direction, maxHops }),
 });
 
 export const ledgerApi = (api: ApiClient) => ({
-  list: (filter: { actor?: string; resourceType?: string; resourceId?: string; limit?: number }) =>
-    api.get<LedgerEntry[]>(`${LEDGER}/retrieve`, filter),
+  list: (filter: { actor?: string; resourceType?: string; resourceId?: string }, limit = 200) =>
+    api.getFirst<LedgerEntry>(`${LEDGER}/retrieve`, filter, limit),
   verify: () => api.get<ChainIntegrity>(`${LEDGER}/integrity-check/evaluate`),
 });
 
@@ -108,8 +109,8 @@ export const billingApi = (api: ApiClient) => ({
 export type StockMovement = 'receive' | 'issue' | 'adjust';
 
 export const stockApi = (api: ApiClient) => ({
-  list: (status?: StockStatus) => api.get<StockItem[]>(`${STOCK}/retrieve`, { status }),
-  lowStock: () => api.get<StockItem[]>(`${STOCK}/low-stock/retrieve`),
+  list: (status?: StockStatus, part?: Part) => api.getPage<StockItem>(`${STOCK}/retrieve`, { status }, part),
+  lowStock: (part?: Part) => api.getPage<StockItem>(`${STOCK}/low-stock/retrieve`, {}, part),
   retrieve: (id: string) => api.get<StockItem>(`${STOCK}/${id}/retrieve`),
   history: (id: string) => api.get<StockEntry[]>(`${STOCK}/${id}/history/retrieve`),
   create: (body: { sku: string; name: string; unit: string; reorderLevel: number; initialQuantity: number }) =>
@@ -139,9 +140,9 @@ export const approvalApi = (api: ApiClient) => ({
   policies: () => api.get<ApprovalPolicy[]>(`${APPROVALS}/policy/retrieve`),
   /** A chain is its stages, in order; a person can belong to only one stage. */
   createPolicy: (name: string, stages: ApprovalStage[]) => api.post<ApprovalPolicy>(`${APPROVALS}/policy/initiate`, { name, stages }),
-  requests: (status?: ApprovalStatus) => api.get<ApprovalRequest[]>(`${APPROVALS}/retrieve`, { status }),
+  requests: (status?: ApprovalStatus, part?: Part) => api.getPage<ApprovalRequest>(`${APPROVALS}/retrieve`, { status }, part),
   /** The approver inbox: what this approver can decide now, oldest first. */
-  inbox: (approverId: string) => api.get<ApprovalRequest[]>(`${APPROVALS}/retrieve`, { pendingFor: approverId }),
+  inbox: (approverId: string, part?: Part) => api.getPage<ApprovalRequest>(`${APPROVALS}/retrieve`, { pendingFor: approverId }, part),
   /** The decision is cast by the signed-in executor (the X-Executor header), who must be a user id. */
   decide: (id: string, outcome: 'APPROVE' | 'REJECT', comment?: string) =>
     api.put<ApprovalRequest>(`${APPROVALS}/${id}/decision/capture`, { outcome, comment: comment || undefined }),
@@ -172,8 +173,8 @@ export interface IncidentInput {
 }
 
 export const incidentApi = (api: ApiClient) => ({
-  list: (filter: { status?: IncidentStatus; priority?: IncidentPriority; assigneeId?: string; openOnly?: boolean }) =>
-    api.get<Incident[]>(`${INCIDENTS}/retrieve`, { status: filter.status, priority: filter.priority, assigneeId: filter.assigneeId, openOnly: filter.openOnly ? 'true' : undefined }),
+  list: (filter: { status?: IncidentStatus; priority?: IncidentPriority; assigneeId?: string; openOnly?: boolean }, part?: Part) =>
+    api.getPage<Incident>(`${INCIDENTS}/retrieve`, { status: filter.status, priority: filter.priority, assigneeId: filter.assigneeId, openOnly: filter.openOnly ? 'true' : undefined }, part),
   retrieve: (id: string) => api.get<Incident>(`${INCIDENTS}/${id}/retrieve`),
   /** The priority is not sent: the service derives it from impact and urgency. */
   create: (body: IncidentInput & { requesterId?: string }) => api.post<Incident>(`${INCIDENTS}/initiate`, body),
@@ -220,8 +221,8 @@ export const serviceRequestApi = (api: ApiClient) => ({
     update: (id: string, body: CatalogItemInput) => api.put(`${REQUESTS}/catalog/${id}/update`, body),
     control: (id: string, action: 'publish' | 'retire') => api.put(`${REQUESTS}/catalog/${id}/control/${action}`),
   },
-  list: (filter: { status?: RequestStatus; assigneeId?: string; openOnly?: boolean }) =>
-    api.get<ServiceRequest[]>(`${REQUESTS}/retrieve`, { status: filter.status, assigneeId: filter.assigneeId, openOnly: filter.openOnly ? 'true' : undefined }),
+  list: (filter: { status?: RequestStatus; assigneeId?: string; openOnly?: boolean }, part?: Part) =>
+    api.getPage<ServiceRequest>(`${REQUESTS}/retrieve`, { status: filter.status, assigneeId: filter.assigneeId, openOnly: filter.openOnly ? 'true' : undefined }, part),
   retrieve: (id: string) => api.get<ServiceRequest>(`${REQUESTS}/${id}/retrieve`),
   create: (body: { catalogItemId: string; answers: Record<string, string>; requesterId?: string }) => api.post<ServiceRequest>(`${REQUESTS}/initiate`, body),
   assign: (id: string, assigneeId: string) => api.put(`${REQUESTS}/${id}/assignment/update`, { assigneeId }),
@@ -258,10 +259,10 @@ export interface ProblemInput {
 }
 
 export const problemApi = (api: ApiClient) => ({
-  list: (filter: { status?: ProblemStatus; priority?: ProblemPriority; assigneeId?: string; incidentId?: string; openOnly?: boolean }) =>
-    api.get<Problem[]>(`${PROBLEMS}/retrieve`, {
+  list: (filter: { status?: ProblemStatus; priority?: ProblemPriority; assigneeId?: string; incidentId?: string; openOnly?: boolean }, part?: Part) =>
+    api.getPage<Problem>(`${PROBLEMS}/retrieve`, {
       status: filter.status, priority: filter.priority, assigneeId: filter.assigneeId, incidentId: filter.incidentId, openOnly: filter.openOnly ? 'true' : undefined,
-    }),
+    }, part),
   retrieve: (id: string) => api.get<Problem>(`${PROBLEMS}/${id}/retrieve`),
   create: (body: ProblemInput) => api.post<Problem>(`${PROBLEMS}/initiate`, body),
   update: (id: string, body: ProblemInput) => api.put(`${PROBLEMS}/${id}/update`, body),
@@ -305,7 +306,7 @@ export interface ArticleFilter {
 }
 
 export const knowledgeApi = (api: ApiClient) => ({
-  list: (filter: ArticleFilter) => api.get<Article[]>(`${KNOWLEDGE}/retrieve`, { ...filter }),
+  list: (filter: ArticleFilter, part?: Part) => api.getPage<Article>(`${KNOWLEDGE}/retrieve`, { ...filter }, part),
   retrieve: (id: string) => api.get<Article>(`${KNOWLEDGE}/${id}/retrieve`),
   versions: (id: string) => api.get<Article[]>(`${KNOWLEDGE}/${id}/versions/retrieve`),
   create: (body: ArticleInput) => api.post<Article>(`${KNOWLEDGE}/initiate`, body),
@@ -337,10 +338,11 @@ export const connectorApi = (api: ApiClient) => ({
   switchConnection: (id: string, action: 'enable' | 'disable') => api.put(`${CONNECTOR}/connection/${id}/control/${action}`),
   checkConnection: (id: string) => api.put<ConnectionCheck>(`${CONNECTOR}/connection/${id}/check/execute`),
   connectionAuditLog: (id: string) => api.get<AuditEntry[]>(`${CONNECTOR}/connection/${id}/audit-log/retrieve`),
-  links: (filter: { connectionId?: string; subjectType?: LinkSubjectType; subjectId?: string; status?: LinkStatus }) =>
-    api.get<TicketLink[]>(`${CONNECTOR}/retrieve`, {
+  links: (filter: { connectionId?: string; subjectType?: LinkSubjectType; subjectId?: string; status?: LinkStatus }, part?: Part) =>
+    api.getPage<TicketLink>(`${CONNECTOR}/retrieve`, {
       connectionId: filter.connectionId, subjectType: filter.subjectType, subjectId: filter.subjectId, status: filter.status,
-    }),
+    }, part),
+  linkById: (id: string) => api.get<TicketLink>(`${CONNECTOR}/${id}/retrieve`),
   link: (body: { connectionId: string; subjectType: LinkSubjectType; subjectId: string }) => api.post<TicketLink>(`${CONNECTOR}/initiate`, body),
   sync: (id: string) => api.put<TicketLink>(`${CONNECTOR}/${id}/sync/execute`),
   detach: (id: string) => api.put(`${CONNECTOR}/${id}/control/detach`),
@@ -367,7 +369,7 @@ export const healthApi = (api: ApiClient) => ({
   update: (id: string, body: HealthCheckInput) => api.put(`${HEALTH}/${id}/update`, body),
   control: (id: string, action: 'pause' | 'resume') => api.put(`${HEALTH}/${id}/control/${action}`),
   run: (id: string) => api.put<HealthCheck>(`${HEALTH}/${id}/check/execute`),
-  results: (id: string, limit = 20) => api.get<ProbeResult[]>(`${HEALTH}/${id}/results/retrieve`, { limit: String(limit) }),
+  results: (id: string, limit = 20) => api.getFirst<ProbeResult>(`${HEALTH}/${id}/results/retrieve`, {}, limit),
   auditLog: (id: string) => api.get<AuditEntry[]>(`${HEALTH}/${id}/audit-log/retrieve`),
 });
 
@@ -377,8 +379,8 @@ export const alertingApi = (api: ApiClient) => ({
   rules: () => api.get<AlertRule[]>(`${ALERTING}/rule/retrieve`),
   createRule: (body: AlertRuleInput) => api.post<AlertRule>(`${ALERTING}/rule/initiate`, body),
   controlRule: (id: string, action: 'pause' | 'resume') => api.put(`${ALERTING}/rule/${id}/control/${action}`),
-  alerts: (filter: { status?: AlertStatus; checkId?: string; alertClass?: AlertClass; component?: AlertComponent }) =>
-    api.get<Alert[]>(`${ALERTING}/retrieve`, { status: filter.status, checkId: filter.checkId, alertClass: filter.alertClass, component: filter.component }),
+  alerts: (filter: { status?: AlertStatus; checkId?: string; alertClass?: AlertClass; component?: AlertComponent }, part?: Part) =>
+    api.getPage<Alert>(`${ALERTING}/retrieve`, { status: filter.status, checkId: filter.checkId, alertClass: filter.alertClass, component: filter.component }, part),
   evaluate: () => api.put<Evaluation>(`${ALERTING}/evaluation/execute`),
   windows: () => api.get<MaintenanceWindow[]>(`${ALERTING}/window/retrieve`),
   createWindow: (body: MaintenanceWindowInput) => api.post<MaintenanceWindow>(`${ALERTING}/window/initiate`, body),
@@ -393,7 +395,7 @@ export const backupApi = (api: ApiClient) => ({
   create: (body: BackupPolicyInput) => api.post<BackupPolicy>(`${BACKUP}/initiate`, body),
   control: (id: string, action: 'pause' | 'resume') => api.put(`${BACKUP}/${id}/control/${action}`),
   runs: (filter: { policyId?: string; kind?: RunKind; outcome?: RunOutcome }, limit = 20) =>
-    api.get<BackupRun[]>(`${BACKUP}/run/retrieve`, { policyId: filter.policyId, kind: filter.kind, outcome: filter.outcome, limit: String(limit) }),
+    api.getFirst<BackupRun>(`${BACKUP}/run/retrieve`, { policyId: filter.policyId, kind: filter.kind, outcome: filter.outcome }, limit),
   auditLog: (id: string) => api.get<AuditEntry[]>(`${BACKUP}/${id}/audit-log/retrieve`),
 });
 
@@ -405,7 +407,7 @@ export const patchApi = (api: ApiClient) => ({
   create: (body: PatchPolicyInput) => api.post<PatchPolicy>(`${PATCH}/initiate`, body),
   control: (id: string, action: 'pause' | 'resume') => api.put(`${PATCH}/${id}/control/${action}`),
   findings: (filter: { policyId?: string; status?: FindingStatus }, limit = 50) =>
-    api.get<PatchFinding[]>(`${PATCH}/finding/retrieve`, { policyId: filter.policyId, status: filter.status, limit: String(limit) }),
+    api.getFirst<PatchFinding>(`${PATCH}/finding/retrieve`, { policyId: filter.policyId, status: filter.status }, limit),
   waive: (id: string, reason: WaiverReason, until: string) => api.put(`${PATCH}/finding/${id}/control/waive`, { reason, until }),
   unwaive: (id: string) => api.put(`${PATCH}/finding/${id}/control/unwaive`),
   auditLog: (id: string) => api.get<AuditEntry[]>(`${PATCH}/${id}/audit-log/retrieve`),
@@ -419,7 +421,7 @@ export const capacityApi = (api: ApiClient) => ({
   retrieve: (id: string) => api.get<CapacityPolicy>(`${CAPACITY}/${id}/retrieve`),
   create: (body: CapacityPolicyInput) => api.post<CapacityPolicy>(`${CAPACITY}/initiate`, body),
   control: (id: string, action: 'pause' | 'resume') => api.put(`${CAPACITY}/${id}/control/${action}`),
-  samples: (filter: { policyId?: string }, limit = 20) => api.get<CapacitySample[]>(`${CAPACITY}/sample/retrieve`, { policyId: filter.policyId, limit: String(limit) }),
+  samples: (filter: { policyId?: string }, limit = 20) => api.getFirst<CapacitySample>(`${CAPACITY}/sample/retrieve`, { policyId: filter.policyId }, limit),
   auditLog: (id: string) => api.get<AuditEntry[]>(`${CAPACITY}/${id}/audit-log/retrieve`),
 });
 
@@ -443,7 +445,7 @@ const INSTALL_KIT = '/it-install-kit/v1';
 
 export const installKitApi = (api: ApiClient) => ({
   kits: (filter: { status?: InstallKitStatus; family?: InstallKitFamily } = {}) => api.get<InstallKit[]>(`${INSTALL_KIT}/retrieve`, { status: filter.status, family: filter.family }),
-  reports: (filter: { kitId?: string; outcome?: InstallOutcome } = {}) => api.get<InstallReport[]>(`${INSTALL_KIT}/install-report/retrieve`, { kitId: filter.kitId, outcome: filter.outcome }),
+  reports: (filter: { kitId?: string; outcome?: InstallOutcome }, part?: Part) => api.getPage<InstallReport>(`${INSTALL_KIT}/install-report/retrieve`, { kitId: filter.kitId, outcome: filter.outcome }, part),
   stickDefinition: () => api.get<StickDefinition>(`${INSTALL_KIT}/stick-definition/retrieve`),
 });
 
@@ -455,7 +457,7 @@ export const licenseApi = (api: ApiClient) => ({
   retrieve: (id: string) => api.get<License>(`${LICENSE}/${id}/retrieve`),
   create: (body: LicenseInput) => api.post<License>(`${LICENSE}/initiate`, body),
   control: (id: string, action: 'pause' | 'resume') => api.put(`${LICENSE}/${id}/control/${action}`),
-  reports: (filter: { licenseId?: string }, limit = 20) => api.get<UsageReport[]>(`${LICENSE}/usage/retrieve`, { licenseId: filter.licenseId, limit: String(limit) }),
+  reports: (filter: { licenseId?: string }, limit = 20) => api.getFirst<UsageReport>(`${LICENSE}/usage/retrieve`, { licenseId: filter.licenseId }, limit),
   auditLog: (id: string) => api.get<AuditEntry[]>(`${LICENSE}/${id}/audit-log/retrieve`),
 });
 
@@ -468,7 +470,7 @@ export const ipamApi = (api: ApiClient) => ({
   controlSubnet: (id: string, action: 'retire' | 'reactivate') => api.put(`${IPAM}/${id}/control/${action}`),
   subnetAuditLog: (id: string) => api.get<AuditEntry[]>(`${IPAM}/${id}/audit-log/retrieve`),
   allocations: (filter: { subnetId?: string; status?: AllocationStatus }, limit = 200) =>
-    api.get<IpAllocation[]>(`${IPAM}/allocation/retrieve`, { subnetId: filter.subnetId, status: filter.status, limit: String(limit) }),
+    api.getFirst<IpAllocation>(`${IPAM}/allocation/retrieve`, { subnetId: filter.subnetId, status: filter.status }, limit),
   allocate: (body: AllocationInput) => api.post<IpAllocation>(`${IPAM}/allocation/initiate`, body),
   release: (id: string) => api.put(`${IPAM}/allocation/${id}/control/release`),
 });
@@ -481,7 +483,7 @@ export const cloudCostApi = (api: ApiClient) => ({
   retrieve: (id: string) => api.get<CloudAccount>(`${CLOUD_COST}/${id}/retrieve`),
   create: (body: CloudAccountInput) => api.post<CloudAccount>(`${CLOUD_COST}/initiate`, body),
   control: (id: string, action: 'pause' | 'resume') => api.put(`${CLOUD_COST}/${id}/control/${action}`),
-  reports: (filter: { accountId?: string }, limit = 31) => api.get<CostReport[]>(`${CLOUD_COST}/cost/retrieve`, { accountId: filter.accountId, limit: String(limit) }),
+  reports: (filter: { accountId?: string }, limit = 31) => api.getFirst<CostReport>(`${CLOUD_COST}/cost/retrieve`, { accountId: filter.accountId }, limit),
   auditLog: (id: string) => api.get<AuditEntry[]>(`${CLOUD_COST}/${id}/audit-log/retrieve`),
 });
 
@@ -489,7 +491,7 @@ const CLOUD_INVENTORY = '/it-cloud-inventory/v1';
 
 export const cloudInventoryApi = (api: ApiClient) => ({
   list: (filter: { provider?: ResourceProvider; kind?: ResourceKind; state?: ResourceState; presence?: ResourcePresence }, limit = 100) =>
-    api.get<CloudResource[]>(`${CLOUD_INVENTORY}/retrieve`, { provider: filter.provider, kind: filter.kind, state: filter.state, presence: filter.presence, limit: String(limit) }),
+    api.getFirst<CloudResource>(`${CLOUD_INVENTORY}/retrieve`, { provider: filter.provider, kind: filter.kind, state: filter.state, presence: filter.presence }, limit),
   retrieve: (id: string) => api.get<CloudResource>(`${CLOUD_INVENTORY}/${id}/retrieve`),
   summary: () => api.get<ResourceSummary>(`${CLOUD_INVENTORY}/summary/retrieve`),
 });
@@ -502,7 +504,7 @@ export const drApi = (api: ApiClient) => ({
   create: (body: RecoveryPlanInput) => api.post<RecoveryPlan>(`${DR}/initiate`, body),
   control: (id: string, action: 'pause' | 'resume') => api.put(`${DR}/${id}/control/${action}`),
   exercises: (filter: { planId?: string; kind?: ExerciseKind; outcome?: ExerciseOutcome }, limit = 20) =>
-    api.get<RecoveryExercise[]>(`${DR}/exercise/retrieve`, { planId: filter.planId, kind: filter.kind, outcome: filter.outcome, limit: String(limit) }),
+    api.getFirst<RecoveryExercise>(`${DR}/exercise/retrieve`, { planId: filter.planId, kind: filter.kind, outcome: filter.outcome }, limit),
   report: (body: RecoveryExerciseInput) => api.post<RecoveryExercise>(`${DR}/exercise/initiate`, body),
   auditLog: (id: string) => api.get<AuditEntry[]>(`${DR}/${id}/audit-log/retrieve`),
 });
@@ -510,8 +512,9 @@ export const drApi = (api: ApiClient) => ({
 const PROCUREMENT = '/it-procurement/v1';
 
 export const procurementApi = (api: ApiClient) => ({
-  list: (filter: { status?: OrderStatus; currency?: CostCurrency; fulfilment?: OrderFulfilment; late?: boolean }) =>
-    api.get<PurchaseOrder[]>(`${PROCUREMENT}/retrieve`, { status: filter.status, currency: filter.currency, fulfilment: filter.fulfilment, late: filter.late ? 'true' : undefined }),
+  list: (filter: { status?: OrderStatus; currency?: CostCurrency; fulfilment?: OrderFulfilment; late?: boolean }, limit = 100) =>
+    api.getFirst<PurchaseOrder>(`${PROCUREMENT}/retrieve`, { status: filter.status, currency: filter.currency, fulfilment: filter.fulfilment, late: filter.late ? 'true' : undefined }, limit),
+  summary: () => api.get<OrderSummary>(`${PROCUREMENT}/summary/retrieve`),
   retrieve: (id: string) => api.get<PurchaseOrder>(`${PROCUREMENT}/${id}/retrieve`),
   create: (body: PurchaseOrderInput) => api.post<PurchaseOrder>(`${PROCUREMENT}/initiate`, body),
   submit: (id: string) => api.put(`${PROCUREMENT}/${id}/control/submit`),

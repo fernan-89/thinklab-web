@@ -6,7 +6,17 @@ import { SessionProvider } from './auth/session';
 
 export const ORG = '11111111-2222-3333-4444-555555555555';
 
-export type Handler = (request: { method: string; url: URL; headers: Headers; body: unknown }) => { status?: number; body?: unknown } | undefined;
+export type Handler = (request: { method: string; url: URL; headers: Headers; body: unknown }) => { status?: number; body?: unknown; headers?: Record<string, string> } | undefined;
+
+/** Answers a list in parts, as the services do: `limit` at a time (`size` unless asked), with the next part in the Link header. The cursor of the double is the id of the last item given. */
+export function inParts(url: URL, items: { id: string }[], size = 2): { body: unknown; headers?: Record<string, string> } {
+  const limit = Number(url.searchParams.get('limit') ?? size);
+  const start = items.findIndex((item) => item.id === url.searchParams.get('cursor')) + 1;
+  const body = items.slice(start, start + limit);
+  const next = new URL(url);
+  next.searchParams.set('cursor', body.at(-1)?.id ?? '');
+  return start + limit < items.length ? { body, headers: { Link: `<${next.pathname}${next.search}>; rel="next"` } } : { body };
+}
 
 /** A fetch double that routes by method + path and records every call. */
 export function fakeFetch(handler: Handler) {
@@ -23,7 +33,7 @@ export function fakeFetch(handler: Handler) {
     const status = result.status ?? 200;
     return new Response(status === 204 || result.body === undefined ? null : JSON.stringify(result.body), {
       status,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...result.headers },
     });
   }) as typeof fetch;
   return { impl, calls };

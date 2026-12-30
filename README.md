@@ -6,7 +6,7 @@ platform gateway. The main ones:
 | Screen | What it does | Backed by |
 |---|---|---|
 | **What is broken** | The first page after signing in: every promise that a registry judges as broken (backups, recovery, patches, capacity, cloud inventory, vendors, licences and procurement), each one a link to the item. A registry that does not answer is named, and one that the edition does not have is left out. Someone who only opens requests lands on the requests instead. | the `promises/retrieve` route of the eight registries (thinklab-platform ADR-001) |
-| **Assets** | List and filter assets, open one to see its specifications and audit log, move it through its lifecycle (only legal transitions are offered). | `it-asset-registry` |
+| **Assets** | List, filter and search assets (the service searches, by name or serial number), open one to see its specifications and audit log, move it through its lifecycle (only legal transitions are offered). | `it-asset-registry` |
 | **Discovery** | Review queue: claim a discovered item, set its category, ignore it, or promote it into a real asset. A refused promotion shows the schema violations the registry returned. | `it-discovery` (and `ci-type-catalog` through the registry) |
 | **Topology** | The dependency graph drawn left to right (dependents on the left), and a **blast radius** for any node: pick a node, a direction (upstream = what a failure there would hit) and a hop limit, and the reached nodes light up by distance. | `it-topology-graph` |
 
@@ -60,6 +60,10 @@ src/pages/      one file per screen
 src/topology/   layered graph layout (pure, tested) and the SVG view
 src/theme.ts    system / light / dark, kept in this browser
 ```
+
+## Long lists
+
+The services that keep the work of the day (incidents, requests, assets and the like) answer a list 100 at a time, newest first, with the next part in the `Link` header. `useList` reads the first part and `<LoadMore>` adds the next; `<Shown>` says how many are on the screen and that there are more. What is only right with all of it (the topology graph, the search in the stock) reads every part with `everyPart`. The registries' histories have a ceiling and no next part: `getFirst` asks for one more than it shows, to know whether to say that there are more.
 
 ## Languages and theme
 

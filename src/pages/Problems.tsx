@@ -3,7 +3,9 @@ import { PROBLEM_ACTIONS, problemApi, type ProblemAction } from '../api/services
 import { PROBLEM_PRIORITIES, PROBLEM_STATUSES, type AuditEntry, type Problem, type ProblemPriority, type ProblemStatus } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 import { isId, parseIds } from './Incidents';
 import { useI18n } from '../i18n';
 
@@ -28,11 +30,11 @@ export function ProblemsPage() {
   const [creating, setCreating] = useState(false);
 
   const incidentFilter = incident.trim();
-  const list = useAsync(
-    () => problems.list({
+  const list = useList(
+    (part) => problems.list({
       status: status || undefined, priority: priority || undefined, openOnly: openOnly && status === '',
       assigneeId: mine && isId(me) ? me : undefined, incidentId: isId(incidentFilter) ? incidentFilter : undefined,
-    }),
+    }, part),
     [status, priority, openOnly, mine, me, incidentFilter],
   );
 
@@ -61,7 +63,7 @@ export function ProblemsPage() {
         <input type="search" aria-label={t('problems.explains')} placeholder={t('problems.explainsId')} value={incident} onChange={(e) => setIncident(e.target.value)} />
         <label className="check"><input type="checkbox" checked={openOnly && status === ''} disabled={status !== ''} onChange={(e) => setOpenOnly(e.target.checked)} /> {t('itsm.openOnly')}</label>
         <label className="check"><input type="checkbox" checked={mine} disabled={!isId(me)} onChange={(e) => setMine(e.target.checked)} /> {t('itsm.assignedToMe')}</label>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
@@ -84,6 +86,7 @@ export function ProblemsPage() {
         )}
         {selectedId && <ProblemDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
+      <LoadMore list={list} />
     </section>
   );
 }

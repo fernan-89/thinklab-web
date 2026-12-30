@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import type { Page } from '../api/client';
 import { backupApi } from '../api/services';
 import { POLICY_STATUSES, PROTECTIONS, type AuditEntry, type BackupPolicy, type BackupRun, type PolicyStatus, type Protection } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useSelectedItem } from '../useSelectedItem';
 import { useI18n } from '../i18n';
@@ -132,7 +134,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
   const { t, locale, enumValue, status: statusLabel } = useI18n();
   const { api } = useSession();
   const backups = backupApi(api);
-  const detail = useAsync<{ policy: BackupPolicy; runs: BackupRun[]; trail: AuditEntry[] }>(async () => {
+  const detail = useAsync<{ policy: BackupPolicy; runs: Page<BackupRun>; trail: AuditEntry[] }>(async () => {
     const [policy, runs, trail] = await Promise.all([backups.retrieve(id), backups.runs({ policyId: id }), backups.auditLog(id)]);
     return { policy, runs, trail };
   }, [id]);
@@ -177,11 +179,11 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
               : <button type="button" disabled={busy} onClick={() => void run(() => backups.control(id, 'resume'))}>{t('ops.resume')}</button>}
           </div>
           <h3>{t('backups.recentRuns')}</h3>
-          {detail.data?.runs.length === 0 ? <Empty>{t('backups.noRuns')}</Empty> : (
+          {detail.data?.runs.items.length === 0 ? <Empty>{t('backups.noRuns')}</Empty> : (
             <table aria-label={t('backups.recentRuns')}>
               <thead><tr><th>{t('ops.started')}</th><th>{t('ops.kind')}</th><th>{t('ops.result')}</th><th>{t('backups.took')}</th><th>{t('ops.by')}</th></tr></thead>
               <tbody>
-                {detail.data?.runs.map((entry) => (
+                {detail.data?.runs.items.map((entry) => (
                   <tr key={entry.id}>
                     <td>{new Date(entry.startedAt).toLocaleString(locale)}</td>
                     <td>{entry.kind === 'BACKUP' ? t('backups.kindBackup') : t('backups.kindRestoreTest')}</td>
@@ -193,6 +195,7 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
               </tbody>
             </table>
           )}
+          <AndMore page={detail.data?.runs} />
           <h3>{t('itsm.history')}</h3>
           <ol className="audit">
             {detail.data?.trail.map((entry) => (

@@ -3,8 +3,9 @@ import { ledgerApi } from '../api/services';
 import type { ChainIntegrity } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner } from '../components/Feedback';
+import { Shown } from '../components/Shown';
 import { useI18n } from '../i18n';
-import { useAsync } from '../useAsync';
+import { useList } from '../useList';
 
 export function AuditPage() {
   const { t, locale } = useI18n();
@@ -17,8 +18,8 @@ export function AuditPage() {
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<Error>();
 
-  const list = useAsync(
-    () => ledger.list({ actor: applied.actor.trim() || undefined, resourceType: applied.resourceType.trim() || undefined, limit: 200 }),
+  const list = useList(
+    () => ledger.list({ actor: applied.actor.trim() || undefined, resourceType: applied.resourceType.trim() || undefined }),
     [applied],
   );
 
@@ -54,7 +55,7 @@ export function AuditPage() {
         <button type="button" className="primary" disabled={verifying} onClick={verify}>
           {verifying ? t('audit.verifying') : t('audit.verify')}
         </button>
-        <span className="muted">{list.loading ? t('common.loading') : t('audit.shownNewest', { count: list.data?.length ?? 0 })}</span>
+        <Shown list={list} text="audit.shownNewest" />
       </div>
 
       <ProblemBanner error={verifyError ?? list.error} />

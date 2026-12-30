@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import type { Page } from '../api/client';
 import { ipamApi } from '../api/services';
 import { SUBNET_LEVELS, SUBNET_STATUSES, type AuditEntry, type IpAllocation, type Subnet, type SubnetLevel, type SubnetStatus } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useI18n } from '../i18n';
 
@@ -119,7 +121,7 @@ function SubnetDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
   const { t, locale } = useI18n();
   const { api } = useSession();
   const ipam = ipamApi(api);
-  const detail = useAsync<{ subnet: Subnet; allocations: IpAllocation[]; trail: AuditEntry[] }>(async () => {
+  const detail = useAsync<{ subnet: Subnet; allocations: Page<IpAllocation>; trail: AuditEntry[] }>(async () => {
     const [subnet, allocations, trail] = await Promise.all([ipam.subnet(id), ipam.allocations({ subnetId: id }), ipam.subnetAuditLog(id)]);
     return { subnet, allocations, trail };
   }, [id]);
@@ -177,11 +179,11 @@ function SubnetDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
             </form>
           )}
           <h3>{t('network.addresses')}</h3>
-          {detail.data?.allocations.length === 0 ? <Empty>{t('network.noAddresses')}</Empty> : (
+          {detail.data?.allocations.items.length === 0 ? <Empty>{t('network.noAddresses')}</Empty> : (
             <table aria-label={t('network.addresses')}>
               <thead><tr><th>{t('integrations.address')}</th><th>{t('network.host')}</th><th>{t('common.status')}</th><th /></tr></thead>
               <tbody>
-                {detail.data?.allocations.map((allocation) => (
+                {detail.data?.allocations.items.map((allocation) => (
                   <tr key={allocation.id}>
                     <td><code>{allocation.ip}</code></td>
                     <td>{allocation.hostname ?? <span className="muted">-</span>}</td>
@@ -192,6 +194,7 @@ function SubnetDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
               </tbody>
             </table>
           )}
+          <AndMore page={detail.data?.allocations} />
           <h3>{t('itsm.history')}</h3>
           <ol className="audit">
             {detail.data?.trail.map((entry) => (

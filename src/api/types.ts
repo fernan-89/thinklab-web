@@ -1235,6 +1235,13 @@ export interface OrderLine {
 }
 
 /** A purchase order, with what was received and whether the delivery is late, judged when read (ADR-031). */
+/** Every order counted by the service: a status with none is left out. */
+export interface OrderSummary {
+  total: number;
+  byStatus: Partial<Record<OrderStatus, number>>;
+  late: number;
+}
+
 export interface PurchaseOrder {
   id: string;
   organisationId: string;

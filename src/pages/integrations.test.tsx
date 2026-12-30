@@ -48,6 +48,7 @@ function server(opts: { connections?: Record<string, unknown>[]; links?: Record<
     if (r.method === 'POST' && path.endsWith('/initiate')) return { status: 201, body: link({ id: 'l2' }) };
     if (r.method === 'PUT' && path.endsWith('/sync/execute')) return { body: link() };
     if (r.method === 'PUT' && path.endsWith('/control/detach')) return { status: 204 };
+    if (r.method === 'GET' && path.split('/').length === 6 && path.endsWith('/retrieve')) return { body: links.find((l) => path.includes(`/${l.id}/`)) };
     if (r.method === 'GET' && path.endsWith('/retrieve')) return { body: links };
     return undefined;
   };
@@ -360,18 +361,14 @@ describe('a link in detail', () => {
   });
 
   it('says so when the link is gone', async () => {
-    let listCalls = 0;
-    const { impl } = fakeFetch(server({ links: [link()] }, (r) => {
-      if (r.method !== 'GET' || !r.url.pathname.endsWith('/retrieve') || r.url.pathname.includes('/connection/')) return undefined;
-      listCalls += 1;
-      return listCalls === 1 ? undefined : { body: [] };
-    }));
+    const { impl } = fakeFetch(server({ links: [link()] }, (r) => (r.url.pathname.endsWith('/l1/retrieve')
+      ? { status: 404, body: { title: 'Not Found', error_code: 'ERR-ETK-00404', detail: 'TicketLink not found.' } } : undefined)));
     renderWithSession(<IntegrationsPage />, impl, me);
     const user = userEvent.setup();
     const table = await screen.findByRole('table', { name: 'Linked tickets' });
     await user.click(within(table).getByRole('button', { name: /INCIDENT/ }));
 
-    expect(await screen.findByText('That link is no longer there.')).toBeInTheDocument();
+    expect(await screen.findByText('ERR-ETK-00404')).toBeInTheDocument();
   });
 });
 

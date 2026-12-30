@@ -34,6 +34,19 @@ interface RequestOptions {
   headers?: Record<string, string>;
 }
 
+/** One part of a list: what it has, whether there is more, and where the next part starts when the service can be asked for it. */
+export interface Page<T> {
+  items: T[];
+  more: boolean;
+  next?: string;
+}
+
+/** Which part of a list to ask for: the first one, of the size the service chooses, unless it says otherwise. */
+export interface Part {
+  limit?: number;
+  cursor?: string;
+}
+
 export function buildUrl(baseUrl: string, path: string, query?: Query): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -41,6 +54,12 @@ export function buildUrl(baseUrl: string, path: string, query?: Query): string {
   }
   const qs = params.toString();
   return `${baseUrl}${path}${qs ? `?${qs}` : ''}`;
+}
+
+/** Where the next part of a list starts, from the `Link` header of this one. Only the cursor is taken from it: the address asked for is always the client's own. */
+export function nextCursor(link: string | null): string | undefined {
+  const next = /<([^>]*)>\s*;[^,]*\brel="?next\b/.exec(link ?? '')?.[1];
+  return next === undefined ? undefined : new URL(next, 'http://list').searchParams.get('cursor') ?? undefined;
 }
 
 export class ApiClient {
@@ -57,6 +76,19 @@ export class ApiClient {
     return this.request<T>('GET', path, { query });
   }
 
+  /** One part of a list that comes in parts (service kit ADR-018). */
+  async getPage<T>(path: string, query?: Query, part: Part = {}): Promise<Page<T>> {
+    const response = await this.send('GET', path, { query: { ...query, ...part } });
+    const next = nextCursor(response.headers.get('Link'));
+    return { items: (await read<T[]>(response)) ?? [], more: next !== undefined, next };
+  }
+
+  /** The first `limit` of a list that has a ceiling and no next part. One more is asked for, which is not given back: it says that there is more. */
+  async getFirst<T>(path: string, query: Query, limit: number): Promise<Page<T>> {
+    const items = await this.get<T[]>(path, { ...query, limit: limit + 1 });
+    return { items: items.slice(0, limit), more: items.length > limit };
+  }
+
   post<T>(path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
     return this.request<T>('POST', path, { ...options, body });
   }
@@ -66,6 +98,10 @@ export class ApiClient {
   }
 
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+    return (await read<T>(await this.send(method, path, options))) as T;
+  }
+
+  private async send(method: string, path: string, options: RequestOptions): Promise<Response> {
     const session = this.getSession();
     const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
     if (session) {
@@ -82,10 +118,13 @@ export class ApiClient {
     const response = await this.fetchImpl(buildUrl(this.baseUrl, path, options.query), { method, headers, body });
     if (response.status === 401 && headers.Authorization) this.onUnauthorized?.();
     if (!response.ok) throw await toProblem(response);
-    if (response.status === 204) return undefined as T;
-    const text = await response.text();
-    return (text ? JSON.parse(text) : undefined) as T;
+    return response;
   }
+}
+
+async function read<T>(response: Response): Promise<T | undefined> {
+  const text = await response.text();
+  return text ? (JSON.parse(text) as T) : undefined;
 }
 
 async function toProblem(response: Response): Promise<ProblemError> {

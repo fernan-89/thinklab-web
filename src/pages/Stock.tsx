@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react';
+import type { Part } from '../api/client';
 import { stockApi, type StockMovement } from '../api/services';
 import type { StockEntry, StockItem, StockStatus } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
+import { everyPart, useList } from '../useList';
 import { useI18n } from '../i18n';
 
 export function StockPage() {
@@ -16,8 +19,13 @@ export function StockPage() {
   const [selectedId, setSelectedId] = useState<string>();
   const [creating, setCreating] = useState(false);
 
-  const list = useAsync(() => (onlyLow ? stock.lowStock() : stock.list(status || undefined)), [status, onlyLow]);
   const needle = query.trim().toLowerCase();
+  const searching = needle !== '';
+  // The search is made here, so it needs the whole list and not the part on the screen.
+  const list = useList((part) => {
+    const load = (which: Part) => (onlyLow ? stock.lowStock(which) : stock.list(status || undefined, which));
+    return searching ? everyPart(load) : load(part);
+  }, [status, onlyLow, searching]);
   const rows = (list.data ?? []).filter((item) => !needle || item.sku.toLowerCase().includes(needle) || item.name.toLowerCase().includes(needle));
 
   return (
@@ -47,7 +55,7 @@ export function StockPage() {
         <label className="check">
           <input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> {t('stock.onlyLow')}
         </label>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: rows.length })}</span>
+        <Shown list={list} count={rows.length} newestFirst={false} />
       </div>
 
       <ProblemBanner error={list.error} />
@@ -78,6 +86,7 @@ export function StockPage() {
         )}
         {selectedId && <StockDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
+      <LoadMore list={list} />
     </section>
   );
 }

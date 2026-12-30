@@ -107,21 +107,22 @@ describe('App routing', () => {
 });
 
 describe('AssetsPage', () => {
-  it('lists assets, filters by status server-side, and searches client-side', async () => {
+  it('lists assets, and filters by status and searches in the service, once the typing stops', async () => {
     const { impl, calls } = fakeFetch((r) =>
       r.url.pathname.endsWith('/it-asset-registry/v1/retrieve')
-        ? { body: [asset(), asset({ id: 'a2', name: 'Edge router', serialNumber: 'SN-2' })] }
+        ? { body: r.url.searchParams.get('search') ? [asset({ id: 'a2', name: 'Edge router', serialNumber: 'SN-2' })] : [asset(), asset({ id: 'a2', name: 'Edge router', serialNumber: 'SN-2' })] }
         : undefined);
     renderWithSession(<AssetsPage />, impl);
     const user = userEvent.setup();
 
     expect(await screen.findByText('Core switch')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Search by name or serial'), 'router');
-    expect(screen.queryByText('Core switch')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search by name or serial'), ' router ');
+    await waitFor(() => expect(screen.queryByText('Core switch')).not.toBeInTheDocument());
+    expect(calls.map((c) => c.url.search)).toEqual(['', '?search=router']);
     expect(screen.getByText('Edge router')).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('Status'), 'DEPLOYED');
-    await waitFor(() => expect(calls.at(-1)!.url.search).toBe('?status=DEPLOYED'));
+    await waitFor(() => expect(calls.at(-1)!.url.search).toBe('?status=DEPLOYED&search=router'));
   });
 
   it('opens an asset, offers only the legal transitions, runs one and reloads', async () => {
@@ -300,7 +301,7 @@ describe('AuditPage', () => {
 
     expect(await screen.findAllByText('PUT /it-asset-registry/v1/{id}/control/ready')).toHaveLength(2);
     expect(screen.getByText('aaaaaaaa')).toBeInTheDocument();
-    expect(calls[0].url.searchParams.get('limit')).toBe('200');
+    expect(calls[0].url.searchParams.get('limit')).toBe('201');
     expect(calls[0].url.searchParams.get('actor')).toBeNull();
 
     await user.type(screen.getByLabelText('Actor'), ' alice ');

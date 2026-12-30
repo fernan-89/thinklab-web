@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { installKitApi } from '../api/services';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { KIT_RULES, KNOWN_LIMITS, QUICK_INSTALL_REPO, QUICK_INSTALL_VERSION, SYSTEMS, type Family, type Lang, type Role } from '../quickinstall/kits';
 import { useAsync } from '../useAsync';
 import { useI18n } from '../i18n';
@@ -18,7 +19,7 @@ function Organisation() {
   const service = installKitApi(api);
   const kits = useAsync(() => service.kits(), []);
   const definition = useAsync(() => service.stickDefinition(), []);
-  const reports = useAsync(() => service.reports(), []);
+  const reports = useAsync(() => service.reports({}, { limit: 10 }), []);
   const names = new Map((kits.data ?? []).map((kit) => [kit.id, kit.name]));
   const error = kits.error ?? definition.error ?? reports.error;
 
@@ -42,13 +43,13 @@ function Organisation() {
           </table>
         </>
       )}
-      {(reports.data ?? []).length > 0 && (
+      {(reports.data?.items ?? []).length > 0 && (
         <>
           <h3>{t('quickinstall.latestReports')}</h3>
           <table aria-label={t('quickinstall.reports')}>
             <thead><tr><th>{t('audit.col.when')}</th><th>{t('quickinstall.kit')}</th><th>{t('quickinstall.revisionRun')}</th><th>{t('quickinstall.addOnColumn')}</th><th>{t('quickinstall.outcome')}</th><th>{t('quickinstall.warnings')}</th></tr></thead>
             <tbody>
-              {(reports.data ?? []).slice(0, 10).map((report) => (
+              {(reports.data?.items ?? []).slice(0, 10).map((report) => (
                 <tr key={report.id}>
                   <td>{when(report.occurredAt, locale)}</td><td>{names.get(report.kitId) ?? report.kitId}</td><td>{report.kitRevision}</td><td>{report.addOnVersion}</td>
                   <td><StatusBadge status={report.outcome} /></td><td>{report.warnings}</td>
@@ -56,6 +57,7 @@ function Organisation() {
               ))}
             </tbody>
           </table>
+          <AndMore page={reports.data} />
         </>
       )}
     </section>

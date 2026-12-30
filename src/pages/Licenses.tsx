@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import type { Page } from '../api/client';
 import { licenseApi, vendorApi } from '../api/services';
 import {
   LICENSE_LEVELS, LICENSE_UNITS, POLICY_STATUSES,
@@ -6,6 +7,7 @@ import {
 } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { AndMore } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useSelectedItem } from '../useSelectedItem';
 import { useI18n, type Translate } from '../i18n';
@@ -153,7 +155,7 @@ function LicenseDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
   const { t, locale, enumValue } = useI18n();
   const { api } = useSession();
   const licenses = licenseApi(api);
-  const detail = useAsync<{ license: License; reports: UsageReport[]; trail: AuditEntry[] }>(async () => {
+  const detail = useAsync<{ license: License; reports: Page<UsageReport>; trail: AuditEntry[] }>(async () => {
     const [license, reports, trail] = await Promise.all([licenses.retrieve(id), licenses.reports({ licenseId: id }), licenses.auditLog(id)]);
     return { license, reports, trail };
   }, [id]);
@@ -196,11 +198,11 @@ function LicenseDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
               : <button type="button" disabled={busy} onClick={() => void run(() => licenses.control(id, 'resume'))}>{t('ops.resume')}</button>}
           </div>
           <h3>{t('licences.recentCounts')}</h3>
-          {detail.data?.reports.length === 0 ? <Empty>{t('licences.noCounts')}</Empty> : (
+          {detail.data?.reports.items.length === 0 ? <Empty>{t('licences.noCounts')}</Empty> : (
             <table aria-label={t('licences.recentCounts')}>
               <thead><tr><th>{t('licences.counted')}</th><th>{t('licences.inUse')}</th><th>{t('ops.by')}</th></tr></thead>
               <tbody>
-                {detail.data?.reports.map((entry) => (
+                {detail.data?.reports.items.map((entry) => (
                   <tr key={entry.id}>
                     <td>{new Date(entry.measuredAt).toLocaleString(locale)}</td>
                     <td>{entry.inUse}</td>
@@ -210,6 +212,7 @@ function LicenseDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
               </tbody>
             </table>
           )}
+          <AndMore page={detail.data?.reports} />
           <h3>{t('itsm.history')}</h3>
           <ol className="audit">
             {detail.data?.trail.map((entry) => (
