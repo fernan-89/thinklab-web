@@ -1,86 +1,57 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import type { Page } from '../api/client';
 import { backupApi } from '../api/services';
-import { POLICY_STATUSES, PROTECTIONS, type AuditEntry, type BackupPolicy, type BackupRun, type PolicyStatus, type Protection } from '../api/types';
+import { POLICY_STATUSES, PROTECTIONS, type AuditEntry, type BackupPolicy, type BackupRun, type Protection } from '../api/types';
 import { useSession } from '../auth/session';
-import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
-import { AndMore } from '../components/Shown';
-import { useAsync } from '../useAsync';
-import { useSelectedItem } from '../useSelectedItem';
+import { AuditTrail, DetailPanel, DetailTable, PauseOrResume, type DetailProps } from '../components/Detail';
+import { StatusBadge } from '../components/Feedback';
+import { filled, FormCard, optionalNumber, TextField, type CreateProps } from '../components/Form';
+import { allOf, RegisterPage } from '../components/RegisterPage';
+import { when } from '../format';
 import { useI18n } from '../i18n';
-
-function toError(failure: unknown): Error {
-  return failure instanceof Error ? failure : new Error(String(failure));
-}
-
-const optionalNumber = (value: string): number | undefined => (value.trim() === '' ? undefined : Number(value));
-const when = (value: string | undefined, locale: string) => (value ? new Date(value).toLocaleString(locale) : undefined);
+import { useAction } from '../useAction';
+import { useAsync } from '../useAsync';
 
 export function BackupsPage() {
-  const { t, locale, status: statusLabel } = useI18n();
+  const { t, locale, status } = useI18n();
   const { api } = useSession();
   const backups = backupApi(api);
-  const [protectionFilter, setProtectionFilter] = useState<Protection | ''>('');
-  const [statusFilter, setStatusFilter] = useState<PolicyStatus | ''>('');
-  const [selectedId, setSelectedId] = useSelectedItem();
-  const [creating, setCreating] = useState(false);
-
-  const everything = useAsync(() => backups.list({}), []);
-  const list = useAsync(() => backups.list({ protection: protectionFilter || undefined, status: statusFilter || undefined }), [protectionFilter, statusFilter]);
-  const reloadAll = () => { list.reload(); everything.reload(); };
-  const count = (protection: Protection) => everything.data?.filter((policy) => policy.protection === protection).length;
-
   return (
-    <section>
-      <div className="page-head">
-        <h1>{t('nav.backups')}</h1>
-        <button type="button" className="primary" onClick={() => setCreating(true)} disabled={creating}>{t('ops.newPolicy')}</button>
-      </div>
-      <p className="muted">{t('backups.intro')}</p>
-      <div className="tiles" aria-label={t('ops.summary')}>
-        {([[t('backups.protected'), count('OK')], [t('backups.noBackupYet'), count('NEVER')], [t('backups.pastRpo'), count('RPO_BREACHED')], [t('ops.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
-          <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
-        ))}
-      </div>
-      <ProblemBanner error={everything.error} />
-      {creating && <NewPolicyForm onCancel={() => setCreating(false)} onCreated={(policy) => { setCreating(false); setSelectedId(policy.id); reloadAll(); }} />}
-      <div className="filters">
-        <select aria-label={t('backups.protection')} value={protectionFilter} onChange={(e) => setProtectionFilter(e.target.value as Protection | '')}>
-          <option value="">{t('backups.anyProtection')}</option>
-          {PROTECTIONS.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-        </select>
-        <select aria-label={t('common.status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as PolicyStatus | '')}>
-          <option value="">{t('ops.activePaused')}</option>
-          {POLICY_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-        </select>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
-      </div>
-      <ProblemBanner error={list.error} />
-      <div className="split">
-        {list.data?.length === 0 && !list.loading ? <Empty>{t('ops.noPolicies')}</Empty> : (
-          <table aria-label={t('ops.policies')}>
-            <thead><tr><th>{t('ops.policy')}</th><th>{t('backups.protection')}</th><th>{t('backups.lastBackup')}</th><th>{t('backups.protectedUntil')}</th><th>{t('ops.restoreTest')}</th><th>{t('common.status')}</th></tr></thead>
-            <tbody>
-              {list.data?.map((policy) => (
-                <tr key={policy.id} className={policy.id === selectedId ? 'selected' : undefined}>
-                  <td><button type="button" className="link" onClick={() => setSelectedId(policy.id)}>{policy.name}</button></td>
-                  <td><StatusBadge status={policy.protection} /></td>
-                  <td>{when(policy.lastSuccessAt, locale) ?? <span className="muted">{t('ops.noneYet')}</span>}</td>
-                  <td>{when(policy.protectedUntil, locale) ?? <span className="muted">-</span>}</td>
-                  <td><StatusBadge status={policy.restoreTest} /></td>
-                  <td><StatusBadge status={policy.status} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {selectedId && <PolicyDetail key={selectedId} id={selectedId} onClose={() => setSelectedId(undefined)} onChanged={reloadAll} />}
-      </div>
-    </section>
+    <RegisterPage
+      title={t('nav.backups')}
+      intro={t('backups.intro')}
+      summary={{
+        load: () => backups.list({}),
+        tiles: (all) => {
+          const count = (protection: Protection) => all?.filter((policy) => policy.protection === protection).length;
+          return [
+            [t('backups.protected'), count('OK')], [t('backups.noBackupYet'), count('NEVER')],
+            [t('backups.pastRpo'), count('RPO_BREACHED')], [t('ops.paused'), count('PAUSED')], [t('common.total'), all?.length],
+          ];
+        },
+      }}
+      load={(filter: Parameters<typeof backups.list>[0]) => allOf(backups.list(filter))}
+      filters={[
+        { name: 'protection', label: t('backups.protection'), any: t('backups.anyProtection'), options: PROTECTIONS, text: status },
+        { name: 'status', label: t('common.status'), any: t('ops.activePaused'), options: POLICY_STATUSES, text: status },
+      ]}
+      table={t('ops.policies')}
+      empty={t('ops.noPolicies')}
+      columns={[
+        { head: t('ops.policy'), cell: (policy) => policy.name },
+        { head: t('backups.protection'), cell: (policy) => <StatusBadge status={policy.protection} /> },
+        { head: t('backups.lastBackup'), cell: (policy) => when(policy.lastSuccessAt, locale) ?? <span className="muted">{t('ops.noneYet')}</span> },
+        { head: t('backups.protectedUntil'), cell: (policy) => when(policy.protectedUntil, locale) ?? <span className="muted">-</span> },
+        { head: t('ops.restoreTest'), cell: (policy) => <StatusBadge status={policy.restoreTest} /> },
+        { head: t('common.status'), cell: (policy) => <StatusBadge status={policy.status} /> },
+      ]}
+      create={{ label: t('ops.newPolicy'), form: (props) => <NewPolicyForm {...props} /> }}
+      detail={(props) => <PolicyDetail key={props.id} {...props} />}
+    />
   );
 }
 
-function NewPolicyForm({ onCreated, onCancel }: { onCreated: (policy: BackupPolicy) => void; onCancel: () => void }) {
+function NewPolicyForm({ onCreated, onCancel }: CreateProps<BackupPolicy>) {
   const { t } = useI18n();
   const { api } = useSession();
   const [name, setName] = useState('');
@@ -90,47 +61,26 @@ function NewPolicyForm({ onCreated, onCancel }: { onCreated: (policy: BackupPoli
   const [rto, setRto] = useState('120');
   const [retention, setRetention] = useState('30');
   const [restoreEvery, setRestoreEvery] = useState('');
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const ready = name.trim() !== '' && assetId.trim() !== '' && [frequency, rpo, rto, retention].every((value) => value.trim() !== '');
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      onCreated(await backupApi(api).create({
-        name: name.trim(), assetId: assetId.trim(), frequencyHours: Number(frequency), rpoHours: Number(rpo), rtoMinutes: Number(rto),
-        retentionDays: Number(retention), restoreTestEveryDays: optionalNumber(restoreEvery),
-      }));
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => onCreated(await backupApi(api).create({
+    name: name.trim(), assetId: assetId.trim(), frequencyHours: Number(frequency), rpoHours: Number(rpo), rtoMinutes: Number(rto),
+    retentionDays: Number(retention), restoreTestEveryDays: optionalNumber(restoreEvery),
+  }));
 
   return (
-    <form className="card form" aria-label={t('ops.newPolicy')} onSubmit={submit}>
-      <h2>{t('ops.newPolicy')}</h2>
-      <label>{t('common.name')}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-      <label>{t('backups.assetInput')}<input value={assetId} onChange={(e) => setAssetId(e.target.value)} /></label>
-      <label>{t('backups.everyInput')}<input inputMode="numeric" value={frequency} onChange={(e) => setFrequency(e.target.value)} /></label>
-      <label>{t('backups.rpoInput')}<input inputMode="numeric" value={rpo} onChange={(e) => setRpo(e.target.value)} /></label>
-      <label>{t('ops.longestRecovery')}<input inputMode="numeric" value={rto} onChange={(e) => setRto(e.target.value)} /></label>
-      <label>{t('backups.keepInput')}<input inputMode="numeric" value={retention} onChange={(e) => setRetention(e.target.value)} /></label>
-      <label>{t('backups.proveInput')}<input inputMode="numeric" value={restoreEvery} onChange={(e) => setRestoreEvery(e.target.value)} /></label>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.saving') : t('ops.createPolicy')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    <FormCard label={t('ops.newPolicy')} submitLabel={t('ops.createPolicy')} ready={filled(name, assetId, frequency, rpo, rto, retention)} onSubmit={create} onCancel={onCancel}>
+      <TextField label={t('common.name')} value={name} onChange={setName} maxLength={80} />
+      <TextField label={t('backups.assetInput')} value={assetId} onChange={setAssetId} />
+      <TextField label={t('backups.everyInput')} value={frequency} onChange={setFrequency} inputMode="numeric" />
+      <TextField label={t('backups.rpoInput')} value={rpo} onChange={setRpo} inputMode="numeric" />
+      <TextField label={t('ops.longestRecovery')} value={rto} onChange={setRto} inputMode="numeric" />
+      <TextField label={t('backups.keepInput')} value={retention} onChange={setRetention} inputMode="numeric" />
+      <TextField label={t('backups.proveInput')} value={restoreEvery} onChange={setRestoreEvery} inputMode="numeric" />
+    </FormCard>
   );
 }
 
-function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+function PolicyDetail({ id, onClose, onChanged }: DetailProps) {
   const { t, locale, enumValue, status: statusLabel } = useI18n();
   const { api } = useSession();
   const backups = backupApi(api);
@@ -138,31 +88,11 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
     const [policy, runs, trail] = await Promise.all([backups.retrieve(id), backups.runs({ policyId: id }), backups.auditLog(id)]);
     return { policy, runs, trail };
   }, [id]);
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
+  const { run, busy, error } = useAction(() => { detail.reload(); onChanged(); });
   const policy = detail.data?.policy;
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await action();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-      detail.reload();
-      onChanged();
-    }
-  }
-
   return (
-    <aside className="detail" aria-label={t('ops.policyDetail')}>
-      <div className="detail-head">
-        <h2>{policy?.name ?? t('ops.policy')}</h2>
-        <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
-      </div>
-      <ProblemBanner error={actionError ?? detail.error} />
+    <DetailPanel label={t('ops.policyDetail')} title={policy?.name ?? t('ops.policy')} error={error ?? detail.error} onClose={onClose}>
       {policy && (
         <>
           <p><StatusBadge status={policy.protection} /> <StatusBadge status={policy.status} /></p>
@@ -174,39 +104,18 @@ function PolicyDetail({ id, onClose, onChanged }: { id: string; onClose: () => v
             {policy.lastRunAt && <><dt>{t('backups.lastRun')}</dt><dd>{when(policy.lastRunAt, locale)}</dd></>}
           </dl>
           <div className="actions" aria-label={t('itsm.actions')}>
-            {policy.status === 'ACTIVE'
-              ? <button type="button" disabled={busy} onClick={() => void run(() => backups.control(id, 'pause'))}>{t('ops.pause')}</button>
-              : <button type="button" disabled={busy} onClick={() => void run(() => backups.control(id, 'resume'))}>{t('ops.resume')}</button>}
+            <PauseOrResume status={policy.status} busy={busy} onControl={(step) => void run(() => backups.control(id, step))} />
           </div>
-          <h3>{t('backups.recentRuns')}</h3>
-          {detail.data?.runs.items.length === 0 ? <Empty>{t('backups.noRuns')}</Empty> : (
-            <table aria-label={t('backups.recentRuns')}>
-              <thead><tr><th>{t('ops.started')}</th><th>{t('ops.kind')}</th><th>{t('ops.result')}</th><th>{t('backups.took')}</th><th>{t('ops.by')}</th></tr></thead>
-              <tbody>
-                {detail.data?.runs.items.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>{new Date(entry.startedAt).toLocaleString(locale)}</td>
-                    <td>{entry.kind === 'BACKUP' ? t('backups.kindBackup') : t('backups.kindRestoreTest')}</td>
-                    <td>{entry.outcome === 'SUCCEEDED' ? statusLabel('succeeded') : <span className="field-error">{entry.failureReason ? enumValue(entry.failureReason) : ''}</span>}</td>
-                    <td>{t('common.minutes', { count: entry.durationMinutes })}</td>
-                    <td>{entry.reportedBy}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <AndMore page={detail.data?.runs} />
-          <h3>{t('itsm.history')}</h3>
-          <ol className="audit">
-            {detail.data?.trail.map((entry) => (
-              <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
-                <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
-              </li>
-            ))}
-          </ol>
+          <DetailTable title={t('backups.recentRuns')} page={detail.data?.runs} empty={t('backups.noRuns')} columns={[
+            { head: t('ops.started'), cell: (entry) => when(entry.startedAt, locale) },
+            { head: t('ops.kind'), cell: (entry) => entry.kind === 'BACKUP' ? t('backups.kindBackup') : t('backups.kindRestoreTest') },
+            { head: t('ops.result'), cell: (entry) => entry.outcome === 'SUCCEEDED' ? statusLabel('succeeded') : <span className="field-error">{entry.failureReason ? enumValue(entry.failureReason) : ''}</span> },
+            { head: t('backups.took'), cell: (entry) => t('common.minutes', { count: entry.durationMinutes }) },
+            { head: t('ops.by'), cell: (entry) => entry.reportedBy },
+          ]} />
+          <AuditTrail entries={detail.data?.trail} />
         </>
       )}
-    </aside>
+    </DetailPanel>
   );
 }
