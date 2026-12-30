@@ -3,6 +3,7 @@ import { billingApi } from '../api/services';
 import type { Entitlement, EntitlementSource, Plan, Subscription } from '../api/types';
 import { useSession } from '../auth/session';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { ItemTable } from '../components/ItemTable';
 import { useI18n, type Translate } from '../i18n';
 import { useAsync } from '../useAsync';
 
@@ -64,21 +65,12 @@ export function PlanPage() {
 
       <h2>{t('plan.includes')}</h2>
       {entitlements.data && (
-        <table aria-label={t('plan.entitlements')}>
-          <thead>
-            <tr><th>{t('plan.feature')}</th><th>{t('plan.included')}</th><th>{t('plan.limit')}</th><th>{t('plan.decidedBy')}</th></tr>
-          </thead>
-          <tbody>
-            {entitlements.data.map((entitlement, index) => (
-              <tr key={entitlement.feature}>
-                <td>{optionLabel(FEATURES[index].label)}</td>
-                <td>{entitlement.allowed ? t('plan.yes') : t('plan.no')}</td>
-                <td>{limitText(entitlement, FEATURES[index].quota, t)}</td>
-                <td>{optionLabel(SOURCES[entitlement.source])}{entitlement.planCode ? <> <code>{entitlement.planCode}</code></> : null}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ItemTable label={t('plan.entitlements')} items={entitlements.data.map((entitlement, index) => ({ ...entitlement, known: FEATURES[index] }))} rowKey={(entitlement) => entitlement.feature} columns={[
+          { head: t('plan.feature'), cell: (entitlement) => optionLabel(entitlement.known.label) },
+          { head: t('plan.included'), cell: (entitlement) => entitlement.allowed ? t('plan.yes') : t('plan.no') },
+          { head: t('plan.limit'), cell: (entitlement) => limitText(entitlement, entitlement.known.quota, t) },
+          { head: t('plan.decidedBy'), cell: (entitlement) => <>{optionLabel(SOURCES[entitlement.source])}{entitlement.planCode ? <> <code>{entitlement.planCode}</code></> : null}</> },
+        ]} />
       )}
 
       <h2>{t('plan.available')}</h2>

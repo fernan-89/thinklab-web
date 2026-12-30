@@ -5,7 +5,7 @@ import { STOCK_STATUSES, type StockEntry, type StockItem, type StockStatus } fro
 import { useSession } from '../auth/session';
 import { AuditTrail, DetailPanel, type DetailProps } from '../components/Detail';
 import { ProblemBanner, StatusBadge } from '../components/Feedback';
-import { filled, FormCard, TextField, type CreateProps } from '../components/Form';
+import { CheckField, filled, FormCard, TextField, type CreateProps } from '../components/Form';
 import { byId, ItemTable } from '../components/ItemTable';
 import { SelectFilter } from '../components/SelectFilter';
 import { LoadMore, Shown } from '../components/Shown';
@@ -54,9 +54,7 @@ export function StockPage() {
       <div className="filters">
         <input type="search" aria-label={t('stock.searchLabel')} placeholder={t('stock.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
         <SelectFilter label={t('common.status')} any={t('common.allStatuses')} options={STOCK_STATUSES} text={statusLabel} value={status} onChange={setStatus} disabled={onlyLow} />
-        <label className="check">
-          <input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> {t('stock.onlyLow')}
-        </label>
+        <CheckField label={t('stock.onlyLow')} checked={onlyLow} onChange={setOnlyLow} />
         <Shown list={list} count={rows.length} newestFirst={false} />
       </div>
 
