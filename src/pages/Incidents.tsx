@@ -11,6 +11,7 @@ import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
 import { useI18n } from '../i18n';
+import { useSelectedItem } from '../useSelectedItem';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isId = (value: string) => UUID.test(value);
@@ -49,7 +50,7 @@ export function IncidentsPage() {
   const [priority, setPriority] = useState<IncidentPriority | ''>('');
   const [openOnly, setOpenOnly] = useState(true);
   const [mine, setMine] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const list = useList(

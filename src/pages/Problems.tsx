@@ -8,6 +8,7 @@ import { useAsync } from '../useAsync';
 import { useList } from '../useList';
 import { isId, parseIds } from './Incidents';
 import { useI18n } from '../i18n';
+import { useSelectedItem } from '../useSelectedItem';
 
 const short = (id: string) => id.slice(0, 8);
 const OPEN: ProblemStatus[] = ['NEW', 'UNDER_INVESTIGATION', 'KNOWN_ERROR'];
@@ -26,7 +27,7 @@ export function ProblemsPage() {
   const [incident, setIncident] = useState('');
   const [openOnly, setOpenOnly] = useState(true);
   const [mine, setMine] = useState(false);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const incidentFilter = incident.trim();

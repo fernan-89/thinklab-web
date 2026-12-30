@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { approvalApi } from '../api/services';
 import { APPROVAL_STATUSES, type ApprovalPolicy, type ApprovalRequest, type ApprovalStage, type ApprovalStatus, type AuditEntry } from '../api/types';
 import { useSession } from '../auth/session';
+import { DetailPanel } from '../components/Detail';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
 import { useI18n, type Translate } from '../i18n';
+import { useSelectedItem } from '../useSelectedItem';
 
 type Tab = 'inbox' | 'requests' | 'policies';
 
@@ -22,7 +24,12 @@ export const stageText = (request: Pick<ApprovalRequest, 'currentStage' | 'stage
 
 export function ApprovalsPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<Tab>('inbox');
+  const [openId, setOpenId] = useSelectedItem();
+  const [tab, setTab] = useState<Tab>(openId ? 'requests' : 'inbox');
+  const show = (next: Tab) => {
+    if (next !== tab) setOpenId(undefined);
+    setTab(next);
+  };
   return (
     <section>
       <h1>{t('nav.approvals')}</h1>
@@ -30,9 +37,9 @@ export function ApprovalsPage() {
         {t('approvals.intro')}
       </p>
       <div className="tabs" role="tablist" aria-label={t('nav.approvals')}>
-        <button type="button" role="tab" aria-selected={tab === 'inbox'} onClick={() => setTab('inbox')}>{t('approvals.inbox')}</button>
-        <button type="button" role="tab" aria-selected={tab === 'requests'} onClick={() => setTab('requests')}>{t('approvals.all')}</button>
-        <button type="button" role="tab" aria-selected={tab === 'policies'} onClick={() => setTab('policies')}>{t('ops.policies')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'inbox'} onClick={() => show('inbox')}>{t('approvals.inbox')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'requests'} onClick={() => show('requests')}>{t('approvals.all')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'policies'} onClick={() => show('policies')}>{t('ops.policies')}</button>
       </div>
       {tab === 'inbox' && <InboxTab />}
       {tab === 'requests' && <RequestsTab />}
@@ -125,8 +132,13 @@ function RequestsTab() {
   const { api } = useSession();
   const approvals = approvalApi(api);
   const [status, setStatus] = useState<ApprovalStatus | ''>('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
+  // One that a link opened stays open even when the list, with its filter or its first part, does not show it; one opened from the list closes when it leaves the list.
+  const [linkedId] = useState(selectedId);
   const list = useList((part) => approvals.requests(status || undefined, part), [status]);
+  const listed = list.data?.find((request) => request.id === selectedId);
+  const left = selectedId !== undefined && selectedId !== linkedId && list.data !== undefined && !list.loading && !listed;
+  useEffect(() => { if (left) setSelectedId(undefined); }, [left, setSelectedId]);
   return (
     <>
       <div className="filters">
@@ -153,56 +165,57 @@ function RequestsTab() {
             </tbody>
           </table>
         )}
-        {selectedId && list.data && <RequestDetail key={selectedId} request={list.data.find((r) => r.id === selectedId)} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
+        {selectedId && list.data && !left && <RequestDetail key={selectedId} id={selectedId} listed={listed} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
       <LoadMore list={list} />
     </>
   );
 }
 
-function RequestDetail({ request, onClose, onChanged }: { request: ApprovalRequest | undefined; onClose: () => void; onChanged: () => void }) {
+function RequestDetail({ id, listed, onClose, onChanged }: { id: string; listed: ApprovalRequest | undefined; onClose: () => void; onChanged: () => void }) {
   const { t } = useI18n();
   const { api } = useSession();
   const approvals = approvalApi(api);
-  const id = request?.id ?? '';
-  const audit = useAsync<AuditEntry[]>(() => (id ? approvals.auditLog(id) : Promise.resolve([])), [id]);
+  const read = useAsync<ApprovalRequest | undefined>(() => (listed ? Promise.resolve(undefined) : approvals.request(id)), [id, listed === undefined]);
+  const request = listed ?? read.data;
+  const audit = useAsync<AuditEntry[]>(() => approvals.auditLog(id), [id]);
   const [failure, setFailure] = useState<Error>();
-  if (!request) return null;
   const cancel = async () => {
     setFailure(undefined);
     try {
-      await approvals.cancel(request.id);
+      await approvals.cancel(id);
+      read.reload();
+      audit.reload();
       onChanged();
     } catch (error) {
       setFailure(error as Error);
     }
   };
   return (
-    <aside className="detail" aria-label={t('approvals.detail')}>
-      <div className="page-head">
-        <h2>{request.subjectType} <code>{short(request.subjectId)}</code></h2>
-        <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
-      </div>
-      <p><StatusBadge status={request.status} /> <span className="muted">{stageText(request, t)}</span></p>
-      <Chain request={request} />
-      <h3>{t('approvals.votes')}</h3>
-      {request.decisions.length === 0 ? <Empty>{t('approvals.noVotes')}</Empty> : (
-        <ul>
-          {request.decisions.map((decision) => (
-            <li key={`${decision.approverId}-${decision.decidedAt}`}>
-              {t('approvals.voteStage', { number: decision.stage })} <code>{short(decision.approverId)}</code> {t(decision.outcome === 'APPROVE' ? 'approvals.approvedLower' : 'approvals.rejectedLower')}
-              {decision.comment ? <> - {decision.comment}</> : null}
-            </li>
-          ))}
-        </ul>
+    <DetailPanel label={t('approvals.detail')} title={request && <>{request.subjectType} <code>{short(request.subjectId)}</code></>} error={failure ?? read.error ?? audit.error} onClose={onClose}>
+      {request && (
+        <>
+          <p><StatusBadge status={request.status} /> <span className="muted">{stageText(request, t)}</span></p>
+          <Chain request={request} />
+          <h3>{t('approvals.votes')}</h3>
+          {request.decisions.length === 0 ? <Empty>{t('approvals.noVotes')}</Empty> : (
+            <ul>
+              {request.decisions.map((decision) => (
+                <li key={`${decision.approverId}-${decision.decidedAt}`}>
+                  {t('approvals.voteStage', { number: decision.stage })} <code>{short(decision.approverId)}</code> {t(decision.outcome === 'APPROVE' ? 'approvals.approvedLower' : 'approvals.rejectedLower')}
+                  {decision.comment ? <> - {decision.comment}</> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          {request.status === 'PENDING' && <button type="button" onClick={cancel}>{t('approvals.cancel')}</button>}
+        </>
       )}
-      {request.status === 'PENDING' && <button type="button" onClick={cancel}>{t('approvals.cancel')}</button>}
-      <ProblemBanner error={failure ?? audit.error} />
       <h3>{t('itsm.history')}</h3>
       <ul>
         {audit.data?.map((entry) => <li key={`${entry.occurredAt}-${entry.action}`}>{entry.action}: {entry.detail}</li>)}
       </ul>
-    </aside>
+    </DetailPanel>
   );
 }
 

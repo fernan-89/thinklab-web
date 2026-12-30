@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeFetch, renderWithSession } from '../test-utils';
 import { useAction } from '../useAction';
 import { DetailPanel, PauseOrResume, type DetailProps } from './Detail';
@@ -99,6 +99,32 @@ describe('RegisterPage', () => {
     expect(await screen.findByText('No lamp here.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New lamp' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the detail over the list, on a narrow screen', () => {
+  const narrow = (matches: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({ matches, media: query }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('takes the focus, closes with Escape and gives the focus back to what opened it', async () => {
+    narrow(true);
+    const { user } = registry();
+    const lantern = await screen.findByRole('button', { name: 'Lantern' });
+    await user.click(lantern);
+    expect(screen.getByRole('complementary', { name: 'Lamp detail' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    expect(lantern).toHaveFocus();
+  });
+
+  it('beside the list it leaves the focus where it is, and Escape alone', async () => {
+    narrow(false);
+    const { user } = registry();
+    const lantern = await screen.findByRole('button', { name: 'Lantern' });
+    await user.click(lantern);
+    expect(lantern).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('complementary', { name: 'Lamp detail' })).toBeInTheDocument();
   });
 });
 

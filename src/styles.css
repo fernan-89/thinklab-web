@@ -145,6 +145,21 @@ th { font-size: 0.85rem; font-weight: 500; color: var(--muted); border-bottom: 1
 tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 .detail { background: var(--surface); border: 1px solid var(--border); padding: 1rem; }
+/* With no room beside the list the open item lies over it: the whole screen on a phone, a drawer at the right edge on a tablet. Its name and the way to close it stay in view.
+   The side panel of the topology has no such head: it explains the graph, so it stays under it and does not cover it. */
+@media (max-width: 1099.98px) {
+  .split > .detail:has(> .detail-head) {
+    position: fixed; z-index: 7; inset: 0 0 0 auto; width: min(100%, 480px); padding: 0 1rem 2rem; border-width: 0 0 0 1px;
+    overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 0 24px rgb(0 0 0 / 0.35);
+  }
+  .split > .detail > .detail-head { position: sticky; top: 0; z-index: 1; margin: 0 -1rem; padding: 0.4rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .split > .detail > .detail-head button.link { padding: 0.7rem 0 0.7rem 1rem; }
+}
+@media (max-width: 700px) {
+  .split > .detail:has(> .detail-head) { width: 100%; border: 0; }
+  /* The list under it does not scroll with the finger. */
+  body:has(.split > .detail > .detail-head) { overflow: hidden; }
+}
 .detail-head, .card-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 dl { margin: 0.5rem 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.9rem; }
 dl > div { display: contents; }

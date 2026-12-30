@@ -9,6 +9,7 @@ import { useAsync } from '../useAsync';
 import { useList } from '../useList';
 import { useSettled } from '../useSettled';
 import { NewAssetForm } from './NewAssetForm';
+import { useSelectedItem } from '../useSelectedItem';
 
 export function AssetsPage() {
   const { t, status: statusLabel } = useI18n();
@@ -17,7 +18,7 @@ export function AssetsPage() {
   const [status, setStatus] = useState<AssetStatus | ''>('');
   const [category, setCategory] = useState<AssetCategory | ''>('');
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const search = useSettled(query.trim());
