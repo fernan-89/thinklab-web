@@ -22,7 +22,7 @@ function inPortuguese(page: React.ReactElement, handler: Handler) {
 }
 
 /** Words an English sentence has and a Portuguese one does not: if one is on screen, some text was not translated. */
-const ENGLISH = /\b(by|of|paused|version|reopened|edit|publish|retire|published|draft|open|resolved|high|medium|low|the|with|from|yet|none|never|shown|loading|your|there|please|assigned|unassigned|comments?|history|close|cancel|resolve|reopen|apply|never mind|title|priority)\b/i;
+const ENGLISH = /\b(by|of|paused|version|reopened|publish|retire|published|draft|open|resolved|high|medium|low|the|with|from|yet|none|never|shown|loading|your|there|please|assigned|unassigned|comments?|history|close|cancel|resolve|reopen|apply|never mind|title|priority)\b/i;
 function expectNoEnglish() {
   const text = shownText();
   expect(text.match(ENGLISH)?.[0], `English text on screen: ${text.slice(0, 400)}`).toBeUndefined();

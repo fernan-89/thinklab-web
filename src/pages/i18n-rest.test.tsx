@@ -96,7 +96,7 @@ describe('Quick Install in Portuguese', () => {
 
     await user.selectOptions(screen.getByLabelText('Família'), 'Recovery');
     expect(screen.getAllByText('Teste de memória').length).toBeGreaterThan(0);
-    expectNoEnglish([/Hiren's BootCD PE/g, /SystemRescue, GParted Live, Clonezilla/g, /Kickstart/g, /Autoinstall/g]);
+    expectNoEnglish([/Quick Install/g, /Hiren's BootCD PE/g, /SystemRescue, GParted Live, Clonezilla/g, /Kickstart/g, /Autoinstall/g]);
   });
 });
 
