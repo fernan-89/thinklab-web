@@ -20,7 +20,7 @@ jobs:
       - name: The three builds
         run: |
           mkdir -p /tmp/build
-          build() { git worktree add -q "/tmp/src-$1" "$2"; ln -s "$PWD/node_modules" "/tmp/src-$1/node_modules"; (cd "/tmp/src-$1" && npx vite build --outDir "/tmp/build/$1" --emptyOutDir > /dev/null); }
+          build() { git worktree add -q "/tmp/src-$1" "$2"; (cd "/tmp/src-$1" && npm ci --no-audit --no-fund > /dev/null && grep '"version"' node_modules/react-router/package.json && npx vite build --outDir "/tmp/build/$1" --emptyOutDir > /dev/null); }
           build master origin/master
           build texts origin/master
           build after origin/chore/router-and-parse5

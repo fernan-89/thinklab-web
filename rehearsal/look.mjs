@@ -49,7 +49,7 @@ for (const language of ['pt', 'en']) {
         }
       }
       const create = page.locator('.page-head button.primary').first();
-      if (await create.count() && await create.isEnabled()) { await create.click(); await page.waitForLoadState('networkidle'); seen[build].push(['the form', await words(page), await fields(page)]); }
+      if (await create.count() && await create.isEnabled()) { await create.click(); await page.waitForTimeout(400); await page.waitForLoadState('networkidle'); seen[build].push(['the form', await words(page), await fields(page)]); }
       await page.context().close();
     }
     seen.texts.forEach(([part, text, inputs], i) => {
