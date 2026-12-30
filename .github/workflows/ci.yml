@@ -42,6 +42,11 @@ jobs:
           echo "GET /healthz -> '$body'"
           spa=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/some/client/route)
           echo "GET /some/client/route -> $spa (single-page fallback)"
+          # the built app has a folder with the name of the Assets page
+          docker exec web-test mkdir -p /usr/share/nginx/html/assets
+          assets=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/assets)
+          echo "GET /assets -> $assets (the page, not the folder)"
           docker rm -f web-test >/dev/null 2>&1 || true
           if [ "$body" != "ok" ]; then echo "::error::/healthz did not answer ok"; exit 1; fi
           if [ "$spa" != "200" ]; then echo "::error::the single-page fallback no longer answers 200"; exit 1; fi
+          if [ "$assets" != "200" ]; then echo "::error::the Assets page does not open by its address"; exit 1; fi
