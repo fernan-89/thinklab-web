@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Page, Part } from './api/client';
+import { toError } from './errors';
 
 export interface ListState<T> {
   data: T[] | undefined;
@@ -18,8 +19,6 @@ type Load<T> = (part: Part) => Promise<Page<T>>;
 
 /** The most a service gives in one part (service kit ADR-018). */
 const LARGEST_PART = 500;
-
-const toError = (failure: unknown) => (failure instanceof Error ? failure : new Error(String(failure)));
 
 const joined = <T>(page: Page<T>, next: Page<T>): Page<T> => ({ ...next, items: [...page.items, ...next.items] });
 
