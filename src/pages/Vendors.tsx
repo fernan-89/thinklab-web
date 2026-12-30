@@ -1,18 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { vendorApi } from '../api/services';
 import {
   AGREEMENT_KINDS, AGREEMENT_STANDINGS, VENDOR_CATEGORIES,
   type Agreement, type AgreementKind, type AgreementStanding, type AuditEntry, type Vendor, type VendorCategory,
 } from '../api/types';
 import { useSession } from '../auth/session';
-import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
-import { useAsync } from '../useAsync';
-import { useSelectedItem } from '../useSelectedItem';
+import { AuditTrail, DetailPanel, PauseOrResume, type DetailProps } from '../components/Detail';
+import { ProblemBanner, StatusBadge } from '../components/Feedback';
+import { filled, FormCard, SelectField, TextField, type CreateProps } from '../components/Form';
+import { byId, ItemTable } from '../components/ItemTable';
+import { allOf, RegisterPage } from '../components/RegisterPage';
 import { useI18n, type Translate } from '../i18n';
-
-function toError(failure: unknown): Error {
-  return failure instanceof Error ? failure : new Error(String(failure));
-}
+import { useAction } from '../useAction';
+import { useAsync, type AsyncState } from '../useAsync';
 
 /** What the days to the end say, in words a person can read. */
 function timeLeft(agreement: Agreement, t: Translate): string {
@@ -23,119 +23,74 @@ function timeLeft(agreement: Agreement, t: Translate): string {
 }
 
 export function VendorsPage() {
-  const { t, status: statusLabel, enumValue } = useI18n();
+  const { t, status, enumValue } = useI18n();
   const { api } = useSession();
   const registry = vendorApi(api);
-  const [standingFilter, setStandingFilter] = useState<AgreementStanding | ''>('');
-  const [kindFilter, setKindFilter] = useState<AgreementKind | ''>('');
-  const [vendorFilter, setVendorFilter] = useState('');
-  const [selectedId, setSelectedId] = useSelectedItem();
-  const [creatingVendor, setCreatingVendor] = useState(false);
-  const [creatingAgreement, setCreatingAgreement] = useState(false);
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-
   const vendors = useAsync(() => registry.vendors({}), []);
-  const everything = useAsync(() => registry.agreements({}), []);
-  const list = useAsync(
-    () => registry.agreements({ standing: standingFilter || undefined, kind: kindFilter || undefined, vendorId: vendorFilter || undefined }),
-    [standingFilter, kindFilter, vendorFilter],
-  );
-  const reloadAgreements = () => { list.reload(); everything.reload(); };
-  const count = (standing: AgreementStanding) => everything.data?.filter((agreement) => agreement.standing === standing).length;
+  const [creatingVendor, setCreatingVendor] = useState(false);
   const vendorName = (id: string) => vendors.data?.find((vendor) => vendor.id === id)?.name ?? id;
-
-  async function control(vendor: Vendor) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await registry.controlVendor(vendor.id, vendor.status === 'ACTIVE' ? 'deactivate' : 'activate');
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-      vendors.reload();
-    }
-  }
-
+  const active = vendors.data?.filter((vendor) => vendor.status === 'ACTIVE') ?? [];
   return (
-    <section>
-      <div className="page-head">
-        <h1>{t('nav.vendors')}</h1>
-        <div className="actions">
-          <button type="button" onClick={() => setCreatingVendor(true)} disabled={creatingVendor}>{t('vendors.newVendor')}</button>
-          <button type="button" className="primary" onClick={() => setCreatingAgreement(true)} disabled={creatingAgreement || !vendors.data?.some((vendor) => vendor.status === 'ACTIVE')}>{t('vendors.newAgreement')}</button>
-        </div>
-      </div>
-      <p className="muted">{t('vendors.intro')}</p>
-      <div className="tiles" aria-label={t('ops.summary')}>
-        {([[t('vendors.expiring'), count('EXPIRING')], [t('vendors.expired'), count('EXPIRED')], [t('vendors.inForce'), count('IN_FORCE')], [t('vendors.notStarted'), count('NOT_STARTED')], [t('vendors.paused'), count('PAUSED')], [t('common.total'), everything.data?.length]] as const).map(([label, value]) => (
-          <div key={label} className="tile"><span className="n">{value ?? '-'}</span><span className="l">{label}</span></div>
-        ))}
-      </div>
-      <ProblemBanner error={everything.error ?? actionError} />
-      {creatingVendor && <NewVendorForm onCancel={() => setCreatingVendor(false)} onCreated={() => { setCreatingVendor(false); vendors.reload(); }} />}
-      {creatingAgreement && (
-        <NewAgreementForm vendors={vendors.data?.filter((vendor) => vendor.status === 'ACTIVE') ?? []} onCancel={() => setCreatingAgreement(false)}
-          onCreated={(agreement) => { setCreatingAgreement(false); setSelectedId(agreement.id); reloadAgreements(); }} />
-      )}
-      <h2>{t('vendors.agreements')}</h2>
-      <div className="filters">
-        <select aria-label={t('vendors.standing')} value={standingFilter} onChange={(e) => setStandingFilter(e.target.value as AgreementStanding | '')}>
-          <option value="">{t('vendors.anyStanding')}</option>
-          {AGREEMENT_STANDINGS.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-        </select>
-        <select aria-label={t('ops.kind')} value={kindFilter} onChange={(e) => setKindFilter(e.target.value as AgreementKind | '')}>
-          <option value="">{t('vendors.anyKind')}</option>
-          {AGREEMENT_KINDS.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
-        </select>
-        <select aria-label={t('vendors.vendor')} value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)}>
-          <option value="">{t('vendors.anyVendor')}</option>
-          {vendors.data?.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
-        </select>
-        <span className="muted">{list.loading ? t('common.loading') : t('common.shown', { count: list.data?.length ?? 0 })}</span>
-      </div>
-      <ProblemBanner error={list.error} />
-      <div className="split">
-        {list.data?.length === 0 && !list.loading ? <Empty>{t('vendors.noAgreements')}</Empty> : (
-          <table aria-label={t('vendors.agreements')}>
-            <thead><tr><th>{t('vendors.reference')}</th><th>{t('vendors.vendor')}</th><th>{t('ops.kind')}</th><th>{t('vendors.standing')}</th><th>{t('vendors.ends')}</th><th>{t('vendors.timeLeft')}</th></tr></thead>
-            <tbody>
-              {list.data?.map((agreement) => (
-                <tr key={agreement.id} className={agreement.id === selectedId ? 'selected' : undefined}>
-                  <td><button type="button" className="link" onClick={() => setSelectedId(agreement.id)}>{agreement.reference}</button></td>
-                  <td>{vendorName(agreement.vendorId)}</td>
-                  <td>{enumValue(agreement.kind)}</td>
-                  <td><StatusBadge status={agreement.standing} /></td>
-                  <td>{agreement.endsOn}</td>
-                  <td>{timeLeft(agreement, t)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {selectedId && <AgreementDetail key={selectedId} id={selectedId} vendorName={vendorName} onClose={() => setSelectedId(undefined)} onChanged={reloadAgreements} />}
-      </div>
+    <RegisterPage
+      title={t('nav.vendors')}
+      intro={t('vendors.intro')}
+      summary={{
+        load: () => registry.agreements({}),
+        tiles: (all) => {
+          const count = (standing: AgreementStanding) => all?.filter((agreement) => agreement.standing === standing).length;
+          return [
+            [t('vendors.expiring'), count('EXPIRING')], [t('vendors.expired'), count('EXPIRED')], [t('vendors.inForce'), count('IN_FORCE')],
+            [t('vendors.notStarted'), count('NOT_STARTED')], [t('vendors.paused'), count('PAUSED')], [t('common.total'), all?.length],
+          ];
+        },
+      }}
+      load={(filter: Parameters<typeof registry.agreements>[0]) => allOf(registry.agreements(filter))}
+      filters={[
+        { name: 'standing', label: t('vendors.standing'), any: t('vendors.anyStanding'), options: AGREEMENT_STANDINGS, text: status },
+        { name: 'kind', label: t('ops.kind'), any: t('vendors.anyKind'), options: AGREEMENT_KINDS, text: enumValue },
+        { name: 'vendorId', label: t('vendors.vendor'), any: t('vendors.anyVendor'), options: vendors.data?.map((vendor) => vendor.id) ?? [], text: vendorName },
+      ]}
+      table={t('vendors.agreements')}
+      empty={t('vendors.noAgreements')}
+      columns={[
+        { head: t('vendors.reference'), cell: (agreement) => agreement.reference },
+        { head: t('vendors.vendor'), cell: (agreement) => vendorName(agreement.vendorId) },
+        { head: t('ops.kind'), cell: (agreement) => enumValue(agreement.kind) },
+        { head: t('vendors.standing'), cell: (agreement) => <StatusBadge status={agreement.standing} /> },
+        { head: t('vendors.ends'), cell: (agreement) => agreement.endsOn },
+        { head: t('vendors.timeLeft'), cell: (agreement) => timeLeft(agreement, t) },
+      ]}
+      create={{ label: t('vendors.newAgreement'), disabled: active.length === 0, form: (props) => <NewAgreementForm vendors={active} {...props} /> }}
+      detail={(props) => <AgreementDetail key={props.id} vendorName={vendorName} {...props} />}
+      actions={<button type="button" onClick={() => setCreatingVendor(true)} disabled={creatingVendor}>{t('vendors.newVendor')}</button>}
+      aboveList={
+        <>
+          {creatingVendor && <NewVendorForm onCancel={() => setCreatingVendor(false)} onCreated={() => { setCreatingVendor(false); vendors.reload(); }} />}
+          <h2>{t('vendors.agreements')}</h2>
+        </>
+      }
+    >
+      <VendorList vendors={vendors} />
+    </RegisterPage>
+  );
+}
+
+function VendorList({ vendors }: { vendors: AsyncState<Vendor[]> }) {
+  const { t, enumValue } = useI18n();
+  const { api } = useSession();
+  const { run, busy, error } = useAction(vendors.reload);
+  const toggle = (vendor: Vendor) => run(() => vendorApi(api).controlVendor(vendor.id, vendor.status === 'ACTIVE' ? 'deactivate' : 'activate'));
+  return (
+    <>
       <h2>{t('nav.vendors')}</h2>
-      <ProblemBanner error={vendors.error} />
-      {vendors.data?.length === 0 && !vendors.loading ? <Empty>{t('vendors.noVendors')}</Empty> : (
-        <table aria-label={t('nav.vendors')}>
-          <thead><tr><th>{t('vendors.vendor')}</th><th>{t('common.category')}</th><th>{t('common.status')}</th><th /></tr></thead>
-          <tbody>
-            {vendors.data?.map((vendor) => (
-              <tr key={vendor.id}>
-                <td>{vendor.name}</td>
-                <td>{enumValue(vendor.category)}</td>
-                <td><StatusBadge status={vendor.status} /></td>
-                <td>
-                  <button type="button" disabled={busy} onClick={() => void control(vendor)}>{vendor.status === 'ACTIVE' ? t('vendors.deactivate') : t('vendors.activate')}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+      <ProblemBanner error={error ?? vendors.error} />
+      <ItemTable label={t('nav.vendors')} items={vendors.data} empty={t('vendors.noVendors')} loading={vendors.loading} rowKey={byId} columns={[
+        { head: t('vendors.vendor'), cell: (vendor) => vendor.name },
+        { head: t('common.category'), cell: (vendor) => enumValue(vendor.category) },
+        { head: t('common.status'), cell: (vendor) => <StatusBadge status={vendor.status} /> },
+        { cell: (vendor) => <button type="button" disabled={busy} onClick={() => void toggle(vendor)}>{t(vendor.status === 'ACTIVE' ? 'vendors.deactivate' : 'vendors.activate')}</button> },
+      ]} />
+    </>
   );
 }
 
@@ -144,43 +99,22 @@ function NewVendorForm({ onCreated, onCancel }: { onCreated: () => void; onCance
   const { api } = useSession();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<VendorCategory>('HARDWARE');
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
-  const ready = name.trim() !== '';
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await vendorApi(api).createVendor({ name: name.trim(), category });
-      onCreated();
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => {
+    await vendorApi(api).createVendor({ name: name.trim(), category });
+    onCreated();
+  };
 
   return (
-    <form className="card form" aria-label={t('vendors.newVendor')} onSubmit={submit}>
-      <h2>{t('vendors.newVendor')}</h2>
-      <label>{t('common.name')}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
-      <label>{t('common.category')}
-        <select value={category} onChange={(e) => setCategory(e.target.value as VendorCategory)}>{VENDOR_CATEGORIES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}</select>
-      </label>
+    <FormCard label={t('vendors.newVendor')} submitLabel={t('vendors.createVendor')} ready={filled(name)} onSubmit={create} onCancel={onCancel}>
+      <TextField label={t('common.name')} value={name} onChange={setName} maxLength={80} />
+      <SelectField label={t('common.category')} value={category} onChange={setCategory} options={VENDOR_CATEGORIES} text={enumValue} />
       <p className="muted">{t('vendors.onlyCompany')}</p>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.saving') : t('vendors.createVendor')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    </FormCard>
   );
 }
 
-function NewAgreementForm({ vendors, onCreated, onCancel }: { vendors: Vendor[]; onCreated: (agreement: Agreement) => void; onCancel: () => void }) {
+function NewAgreementForm({ vendors, onCreated, onCancel }: CreateProps<Agreement> & { vendors: readonly Vendor[] }) {
   const { t, enumValue } = useI18n();
   const { api } = useSession();
   const [vendorId, setVendorId] = useState(vendors[0]?.id ?? '');
@@ -191,52 +125,28 @@ function NewAgreementForm({ vendors, onCreated, onCancel }: { vendors: Vendor[];
   const [endsOn, setEndsOn] = useState('');
   const [noticeDays, setNoticeDays] = useState('30');
   const [autoRenew, setAutoRenew] = useState(false);
-  const [error, setError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
   const ready = vendorId !== '' && reference.trim() !== '' && startsOn !== '' && endsOn !== '' && noticeDays.trim() !== '';
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      onCreated(await vendorApi(api).createAgreement({
-        vendorId, kind, reference: reference.trim(), assetId: assetId.trim() || undefined, startsOn, endsOn, noticeDays: Number(noticeDays), autoRenew,
-      }));
-    } catch (failure) {
-      setError(toError(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const create = async () => onCreated(await vendorApi(api).createAgreement({
+    vendorId, kind, reference: reference.trim(), assetId: assetId.trim() || undefined, startsOn, endsOn, noticeDays: Number(noticeDays), autoRenew,
+  }));
 
   return (
-    <form className="card form" aria-label={t('vendors.newAgreement')} onSubmit={submit}>
-      <h2>{t('vendors.newAgreement')}</h2>
-      <label>{t('vendors.vendor')}
-        <select value={vendorId} onChange={(e) => setVendorId(e.target.value)}>{vendors.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}</select>
-      </label>
-      <label>{t('ops.kind')}
-        <select value={kind} onChange={(e) => setKind(e.target.value as AgreementKind)}>{AGREEMENT_KINDS.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}</select>
-      </label>
-      <label>{t('vendors.referenceInput')}<input value={reference} maxLength={40} onChange={(e) => setReference(e.target.value)} /></label>
-      <label>{t('vendors.assetOptional')}<input value={assetId} onChange={(e) => setAssetId(e.target.value)} /></label>
-      <label>{t('vendors.firstDay')}<input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></label>
-      <label>{t('vendors.lastDay')}<input type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} /></label>
-      <label>{t('vendors.noticeInput')}<input inputMode="numeric" value={noticeDays} onChange={(e) => setNoticeDays(e.target.value)} /></label>
+    <FormCard label={t('vendors.newAgreement')} submitLabel={t('vendors.createAgreement')} ready={ready} onSubmit={create} onCancel={onCancel}>
+      <SelectField label={t('vendors.vendor')} value={vendorId} onChange={setVendorId} options={vendors.map((vendor) => vendor.id)} text={(id) => vendors.find((vendor) => vendor.id === id)?.name ?? id} />
+      <SelectField label={t('ops.kind')} value={kind} onChange={setKind} options={AGREEMENT_KINDS} text={enumValue} />
+      <TextField label={t('vendors.referenceInput')} value={reference} onChange={setReference} maxLength={40} />
+      <TextField label={t('vendors.assetOptional')} value={assetId} onChange={setAssetId} />
+      <TextField label={t('vendors.firstDay')} value={startsOn} onChange={setStartsOn} type="date" />
+      <TextField label={t('vendors.lastDay')} value={endsOn} onChange={setEndsOn} type="date" />
+      <TextField label={t('vendors.noticeInput')} value={noticeDays} onChange={setNoticeDays} inputMode="numeric" />
       <label className="check"><input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} /> {t('vendors.renewsInput')}</label>
-      <ProblemBanner error={error} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!ready || busy}>{busy ? t('common.saving') : t('vendors.createAgreement')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    </FormCard>
   );
 }
 
-function AgreementDetail({ id, vendorName, onClose, onChanged }: { id: string; vendorName: (id: string) => string; onClose: () => void; onChanged: () => void }) {
-  const { t, locale, enumValue } = useI18n();
+function AgreementDetail({ id, vendorName, onClose, onChanged }: DetailProps & { vendorName: (id: string) => string }) {
+  const { t, enumValue } = useI18n();
   const { api } = useSession();
   const registry = vendorApi(api);
   const detail = useAsync<{ agreement: Agreement; trail: AuditEntry[] }>(async () => {
@@ -244,31 +154,11 @@ function AgreementDetail({ id, vendorName, onClose, onChanged }: { id: string; v
     return { agreement, trail };
   }, [id]);
   const [newEnd, setNewEnd] = useState('');
-  const [actionError, setActionError] = useState<Error>();
-  const [busy, setBusy] = useState(false);
+  const { run, busy, error } = useAction(() => { detail.reload(); onChanged(); });
   const agreement = detail.data?.agreement;
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setActionError(undefined);
-    try {
-      await action();
-    } catch (failure) {
-      setActionError(toError(failure));
-    } finally {
-      setBusy(false);
-      detail.reload();
-      onChanged();
-    }
-  }
-
   return (
-    <aside className="detail" aria-label={t('vendors.detail')}>
-      <div className="detail-head">
-        <h2>{agreement?.reference ?? t('vendors.agreementFallback')}</h2>
-        <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
-      </div>
-      <ProblemBanner error={actionError ?? detail.error} />
+    <DetailPanel label={t('vendors.detail')} title={agreement?.reference ?? t('vendors.agreementFallback')} error={error ?? detail.error} onClose={onClose}>
       {agreement && (
         <>
           <p><StatusBadge status={agreement.standing} /> <StatusBadge status={agreement.status} /></p>
@@ -280,9 +170,7 @@ function AgreementDetail({ id, vendorName, onClose, onChanged }: { id: string; v
             {agreement.assetId && <><dt>{t('ops.asset')}</dt><dd><code>{agreement.assetId}</code></dd></>}
           </dl>
           <div className="actions" aria-label={t('itsm.actions')}>
-            {agreement.status === 'ACTIVE'
-              ? <button type="button" disabled={busy} onClick={() => void run(() => registry.controlAgreement(id, 'pause'))}>{t('ops.pause')}</button>
-              : <button type="button" disabled={busy} onClick={() => void run(() => registry.controlAgreement(id, 'resume'))}>{t('ops.resume')}</button>}
+            <PauseOrResume status={agreement.status} busy={busy} onControl={(step) => void run(() => registry.controlAgreement(id, step))} />
           </div>
           <form className="form" aria-label={t('vendors.renew')} onSubmit={(event) => {
             event.preventDefault();
@@ -294,20 +182,12 @@ function AgreementDetail({ id, vendorName, onClose, onChanged }: { id: string; v
               setNewEnd('');
             });
           }}>
-            <label>{t('vendors.renewNewLast')}<input type="date" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} /></label>
+            <TextField label={t('vendors.renewNewLast')} value={newEnd} onChange={setNewEnd} type="date" />
             <button type="submit" disabled={busy || newEnd === ''}>{t('vendors.renew')}</button>
           </form>
-          <h3>{t('itsm.history')}</h3>
-          <ol className="audit">
-            {detail.data?.trail.map((entry) => (
-              <li key={`${entry.occurredAt}-${entry.action}`}>
-                <strong>{entry.action}</strong> {t('common.by', { executor: entry.executor })}
-                <div className="muted small">{new Date(entry.occurredAt).toLocaleString(locale)}{entry.detail ? ` - ${entry.detail}` : ''}</div>
-              </li>
-            ))}
-          </ol>
+          <AuditTrail entries={detail.data?.trail} />
         </>
       )}
-    </aside>
+    </DetailPanel>
   );
 }
