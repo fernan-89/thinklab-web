@@ -1,20 +1,25 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { approvalApi } from '../api/services';
 import { APPROVAL_STATUSES, type ApprovalPolicy, type ApprovalRequest, type ApprovalStage, type ApprovalStatus, type AuditEntry } from '../api/types';
 import { useSession } from '../auth/session';
 import { DetailPanel } from '../components/Detail';
 import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
+import { filled, FormCard, TextField } from '../components/Form';
+import { byId, ItemTable } from '../components/ItemTable';
+import { SelectFilter } from '../components/SelectFilter';
 import { LoadMore, Shown } from '../components/Shown';
+import { when } from '../format';
+import { useI18n, type Translate } from '../i18n';
+import { isId, short } from '../ids';
+import { useAction } from '../useAction';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
-import { useI18n, type Translate } from '../i18n';
 import { useSelectedItem } from '../useSelectedItem';
 
 type Tab = 'inbox' | 'requests' | 'policies';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const isUserId = (value: string) => UUID.test(value);
-const short = (id: string) => id.slice(0, 8);
+/** Approvals are addressed to people by their id. */
+export const isUserId = isId;
 
 /** "Stage 2 of 3" - the chain a request walks, one stage at a time. */
 export const stageText = (request: Pick<ApprovalRequest, 'currentStage' | 'stages' | 'status'>, t?: Translate) =>
@@ -54,23 +59,15 @@ function InboxTab() {
   const approvals = approvalApi(api);
   const me = session?.executor ?? '';
   const inbox = useList((part) => (isUserId(me) ? approvals.inbox(me, part) : Promise.resolve({ items: [], more: false })), [me]);
-  const [failure, setFailure] = useState<Error>();
+  const { run, error } = useAction(inbox.reload);
 
   if (!isUserId(me)) {
     return <p className="muted">{t('approvals.addressedTo')} <code>{me}</code>{t('approvals.notOne')}</p>;
   }
-  const decide = async (id: string, outcome: 'APPROVE' | 'REJECT', comment: string) => {
-    setFailure(undefined);
-    try {
-      await approvals.decide(id, outcome, comment);
-    } catch (error) {
-      setFailure(error as Error);
-    }
-    inbox.reload();
-  };
+  const decide = (id: string, outcome: 'APPROVE' | 'REJECT', comment: string) => run(() => approvals.decide(id, outcome, comment));
   return (
     <>
-      <ProblemBanner error={failure ?? inbox.error} />
+      <ProblemBanner error={error ?? inbox.error} />
       {inbox.loading && <p className="muted">{t('common.loading')}</p>}
       {!inbox.loading && inbox.data?.length === 0 && <Empty>{t('approvals.nothingWaiting')}</Empty>}
       <ul className="cards">
@@ -82,7 +79,7 @@ function InboxTab() {
   );
 }
 
-function InboxCard({ request, onDecide }: { request: ApprovalRequest; onDecide: (id: string, outcome: 'APPROVE' | 'REJECT', comment: string) => Promise<void> }) {
+function InboxCard({ request, onDecide }: { request: ApprovalRequest; onDecide: (id: string, outcome: 'APPROVE' | 'REJECT', comment: string) => Promise<unknown> }) {
   const { t, locale } = useI18n();
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,7 +95,7 @@ function InboxCard({ request, onDecide }: { request: ApprovalRequest; onDecide: 
         <span className="muted"> - {stageText(request, t)}, {t(request.requiredApprovals === 1 ? 'approvals.neededOne' : 'approvals.neededMany', { count: request.requiredApprovals })}</span>
       </p>
       <Chain request={request} />
-      <p className="muted">{t('approvals.askedBy')} <code>{short(request.requesterId)}</code>, {new Date(request.createdAt).toLocaleString(locale)}</p>
+      <p className="muted">{t('approvals.askedBy')} <code>{short(request.requesterId)}</code>, {when(request.createdAt, locale)}</p>
       <div className="filters">
         <input aria-label={t('approvals.commentFor', { id: short(request.subjectId) })} placeholder={t('requests.commentOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />
         <button type="button" className="primary" disabled={busy} onClick={() => act('APPROVE')}>{t('requests.approve')}</button>
@@ -131,40 +128,28 @@ function RequestsTab() {
   const { t, locale, enumValue } = useI18n();
   const { api } = useSession();
   const approvals = approvalApi(api);
-  const [status, setStatus] = useState<ApprovalStatus | ''>('');
+  const [status, setStatus] = useState<ApprovalStatus>();
   const [selectedId, setSelectedId] = useSelectedItem();
   // One that a link opened stays open even when the list, with its filter or its first part, does not show it; one opened from the list closes when it leaves the list.
   const [linkedId] = useState(selectedId);
-  const list = useList((part) => approvals.requests(status || undefined, part), [status]);
+  const list = useList((part) => approvals.requests(status, part), [status]);
   const listed = list.data?.find((request) => request.id === selectedId);
   const left = selectedId !== undefined && selectedId !== linkedId && list.data !== undefined && !list.loading && !listed;
   useEffect(() => { if (left) setSelectedId(undefined); }, [left, setSelectedId]);
   return (
     <>
       <div className="filters">
-        <select aria-label={t('common.status')} value={status} onChange={(e) => setStatus(e.target.value as ApprovalStatus | '')}>
-          <option value="">{t('common.allStatuses')}</option>
-          {APPROVAL_STATUSES.map((value) => <option key={value} value={value}>{enumValue(value)}</option>)}
-        </select>
+        <SelectFilter label={t('common.status')} any={t('common.allStatuses')} options={APPROVAL_STATUSES} text={enumValue} value={status} onChange={setStatus} />
         <Shown list={list} />
       </div>
       <ProblemBanner error={list.error} />
       <div className="split">
-        {list.data?.length === 0 && !list.loading ? <Empty>{t('requests.empty')}</Empty> : (
-          <table>
-            <thead><tr><th>{t('approvals.subject')}</th><th>{t('common.status')}</th><th>{t('approvals.progress')}</th><th>{t('approvals.asked')}</th></tr></thead>
-            <tbody>
-              {list.data?.map((request) => (
-                <tr key={request.id} className={request.id === selectedId ? 'selected' : undefined}>
-                  <td><button type="button" className="link" onClick={() => setSelectedId(request.id)}>{request.subjectType} {short(request.subjectId)}</button></td>
-                  <td><StatusBadge status={request.status} /></td>
-                  <td>{stageText(request, t)}</td>
-                  <td>{new Date(request.createdAt).toLocaleDateString(locale)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <ItemTable label={t('approvals.all')} items={list.data} empty={t('requests.empty')} loading={list.loading} rowKey={byId} openId={selectedId} onOpen={setSelectedId} columns={[
+          { head: t('approvals.subject'), cell: (request) => `${request.subjectType} ${short(request.subjectId)}` },
+          { head: t('common.status'), cell: (request) => <StatusBadge status={request.status} /> },
+          { head: t('approvals.progress'), cell: (request) => stageText(request, t) },
+          { head: t('approvals.asked'), cell: (request) => new Date(request.createdAt).toLocaleDateString(locale) },
+        ]} />
         {selectedId && list.data && !left && <RequestDetail key={selectedId} id={selectedId} listed={listed} onClose={() => setSelectedId(undefined)} onChanged={list.reload} />}
       </div>
       <LoadMore list={list} />
@@ -179,20 +164,9 @@ function RequestDetail({ id, listed, onClose, onChanged }: { id: string; listed:
   const read = useAsync<ApprovalRequest | undefined>(() => (listed ? Promise.resolve(undefined) : approvals.request(id)), [id, listed === undefined]);
   const request = listed ?? read.data;
   const audit = useAsync<AuditEntry[]>(() => approvals.auditLog(id), [id]);
-  const [failure, setFailure] = useState<Error>();
-  const cancel = async () => {
-    setFailure(undefined);
-    try {
-      await approvals.cancel(id);
-      read.reload();
-      audit.reload();
-      onChanged();
-    } catch (error) {
-      setFailure(error as Error);
-    }
-  };
+  const { run, busy, error } = useAction(() => { read.reload(); audit.reload(); onChanged(); });
   return (
-    <DetailPanel label={t('approvals.detail')} title={request && <>{request.subjectType} <code>{short(request.subjectId)}</code></>} error={failure ?? read.error ?? audit.error} onClose={onClose}>
+    <DetailPanel label={t('approvals.detail')} title={request && <>{request.subjectType} <code>{short(request.subjectId)}</code></>} error={error ?? read.error ?? audit.error} onClose={onClose}>
       {request && (
         <>
           <p><StatusBadge status={request.status} /> <span className="muted">{stageText(request, t)}</span></p>
@@ -208,7 +182,7 @@ function RequestDetail({ id, listed, onClose, onChanged }: { id: string; listed:
               ))}
             </ul>
           )}
-          {request.status === 'PENDING' && <button type="button" onClick={cancel}>{t('approvals.cancel')}</button>}
+          {request.status === 'PENDING' && <button type="button" disabled={busy} onClick={() => void run(() => approvals.cancel(id))}>{t('approvals.cancel')}</button>}
         </>
       )}
       <h3>{t('itsm.history')}</h3>
@@ -271,34 +245,22 @@ function NewPolicyForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
   const { api } = useSession();
   const [name, setName] = useState('');
   const [drafts, setDrafts] = useState<StageDraft[]>([{ required: '1', approvers: '' }]);
-  const [localError, setLocalError] = useState<string>();
-  const [failure, setFailure] = useState<Error>();
-  const [busy, setBusy] = useState(false);
   const update = (index: number, patch: Partial<StageDraft>) => setDrafts((current) => current.map((draft, i) => (i === index ? { ...draft, ...patch } : draft)));
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setFailure(undefined);
-    const parsed = parseStages(drafts, t);
-    setLocalError(parsed.error);
-    if (!parsed.stages) return;
-    setBusy(true);
-    try {
-      await approvalApi(api).createPolicy(name.trim(), parsed.stages);
-      onCreated();
-    } catch (error) {
-      setFailure(error as Error);
-    } finally {
-      setBusy(false);
-    }
+  const parsed = parseStages(drafts, t);
+
+  const create = async () => {
+    await approvalApi(api).createPolicy(name.trim(), parsed.stages ?? []);
+    onCreated();
   };
+
   return (
-    <form className="card form" onSubmit={submit} aria-label={t('ops.newPolicy')}>
-      <label>{t('common.name')}<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+    <FormCard label={t('ops.newPolicy')} submitLabel={t('ops.createPolicy')} ready={filled(name)} check={() => parsed.error} onSubmit={create} onCancel={onCancel}>
+      <TextField label={t('common.name')} value={name} onChange={setName} />
       {drafts.map((draft, index) => (
         <fieldset key={index}>
           <legend>{t('approvals.stageNumber', { number: index + 1 })}</legend>
-          <label>{t('approvals.needed')}<input type="number" min={1} value={draft.required} onChange={(e) => update(index, { required: e.target.value })} aria-label={t('approvals.neededStage', { number: index + 1 })} /></label>
+          <TextField label={t('approvals.needed')} value={draft.required} onChange={(required) => update(index, { required })} type="number" min={1} aria-label={t('approvals.neededStage', { number: index + 1 })} />
           <label>{t('approvals.approverIds')}
             <textarea value={draft.approvers} onChange={(e) => update(index, { approvers: e.target.value })} aria-label={t('approvals.approversStage', { number: index + 1 })} />
           </label>
@@ -306,12 +268,6 @@ function NewPolicyForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
         </fieldset>
       ))}
       <button type="button" onClick={() => setDrafts((current) => [...current, { required: '1', approvers: '' }])} disabled={drafts.length >= 10}>{t('approvals.addStage')}</button>
-      {localError && <p className="field-error" role="alert">{localError}</p>}
-      <ProblemBanner error={failure} />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={busy || name.trim() === ''}>{t('ops.createPolicy')}</button>
-        <button type="button" onClick={onCancel}>{t('common.cancel')}</button>
-      </div>
-    </form>
+    </FormCard>
   );
 }
