@@ -8,6 +8,7 @@ import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { everyPart, useList } from '../useList';
 import { useI18n } from '../i18n';
+import { useSelectedItem } from '../useSelectedItem';
 
 export function StockPage() {
   const { t, status: statusLabel } = useI18n();
@@ -16,7 +17,7 @@ export function StockPage() {
   const [status, setStatus] = useState<StockStatus | ''>('');
   const [onlyLow, setOnlyLow] = useState(false);
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const needle = query.trim().toLowerCase();

@@ -9,6 +9,7 @@ import { useAsync } from '../useAsync';
 import { useList } from '../useList';
 import { isId, parseIds } from './Incidents';
 import { useI18n } from '../i18n';
+import { useSelectedItem } from '../useSelectedItem';
 
 const short = (id: string) => id.slice(0, 8);
 
@@ -30,7 +31,7 @@ export function KnowledgePage() {
   const [visibility, setVisibility] = useState<ArticleVisibility | ''>('');
   const [keyword, setKeyword] = useState('');
   const [problem, setProblem] = useState('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
 
   const text = q.trim();

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Page } from '../api/client';
 import type { AuditEntry } from '../api/types';
 import { useI18n } from '../i18n';
@@ -14,11 +14,38 @@ export interface DetailProps {
   onChanged: () => void;
 }
 
+/** Below this width the detail lies over the list (styles.css has the same number). */
+const OVER_THE_LIST = '(max-width: 1099.98px)';
+
+/**
+ * While the detail lies over the list the keyboard and the screen reader go with it: it takes the focus when it opens, Escape closes it, and the focus returns to what opened it.
+ * Beside the list nothing moves, so that a list can be walked with the details changing next to it.
+ */
+function useOverTheList(onClose: () => void) {
+  const panel = useRef<HTMLElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
+  useEffect(() => {
+    if (!window.matchMedia?.(OVER_THE_LIST).matches) return undefined;
+    const opener = document.activeElement;
+    panel.current?.focus();
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close.current(); };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      // Unless the reader has already gone elsewhere, to the next item for one.
+      if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
+  return panel;
+}
+
 /** The panel with one item: its name, the way to close it and what went wrong, above whatever the screen shows of it. */
 export function DetailPanel({ label, title, error, onClose, children }: { label: string; title: ReactNode; error?: Error; onClose: () => void; children: ReactNode }) {
   const { t } = useI18n();
+  const panel = useOverTheList(onClose);
   return (
-    <aside className="detail" aria-label={label}>
+    <aside ref={panel} className="detail" aria-label={label} tabIndex={-1}>
       <div className="detail-head">
         <h2>{title}</h2>
         <button type="button" className="link" onClick={onClose}>{t('common.close')}</button>
