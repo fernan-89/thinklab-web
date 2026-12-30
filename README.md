@@ -55,11 +55,15 @@ CI runs the same three on every push.
 src/api/        fetch client (tenant/executor/bearer headers, RFC 7807 -> ProblemError), per-service wrappers, DTO types
 src/auth/       session context
 src/i18n/       the PT/EN dictionaries (en.ts is the source, pt.ts is typed against it), the provider and the helpers for statuses, actions and option labels
-src/components/ layout, the rail (language and theme switch), feedback banners
+src/components/ layout, the rail (language and theme switch), feedback banners, and what the screens share: tables, details, forms, the screen of a registry
 src/pages/      one file per screen
 src/topology/   layered graph layout (pure, tested) and the SVG view
 src/theme.ts    system / light / dark, kept in this browser
 ```
+
+## The screens of the registries
+
+A registry whose screen is some numbers, a list with filters, a detail and a form is a `<RegisterPage>`: the page in `src/pages/` says what is its own (the numbers, the filters, the columns, the form, the detail) and `src/components/RegisterPage.tsx` makes them work together. `Capacity.tsx` is the example to copy. The filters are typed by what the service takes, so a filter it does not know does not compile. The smaller pieces (`ItemTable`, `DetailPanel`, `DetailTable`, `AuditTrail`, `FormCard`, `TextField`, `SelectField`, `useAction`) serve any other screen.
 
 ## Long lists
 

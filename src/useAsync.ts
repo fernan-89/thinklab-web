@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProblemError } from './api/client';
+import { toError } from './errors';
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -28,7 +29,7 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState
       },
       (failure: unknown) => {
         if (request !== latest.current) return;
-        setError(failure instanceof Error ? failure : new Error(String(failure)));
+        setError(toError(failure));
         setLoading(false);
       },
     );
