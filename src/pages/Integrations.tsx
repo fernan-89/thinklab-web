@@ -9,7 +9,7 @@ import { Empty, ProblemBanner, StatusBadge } from '../components/Feedback';
 import { LoadMore, Shown } from '../components/Shown';
 import { useAsync } from '../useAsync';
 import { useList } from '../useList';
-import { isId } from './Incidents';
+import { isId } from '../ids';
 import { useI18n } from '../i18n';
 import { useSelectedItem } from '../useSelectedItem';
 
