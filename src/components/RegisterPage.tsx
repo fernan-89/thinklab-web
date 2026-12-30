@@ -52,16 +52,20 @@ export interface RegisterProps<T extends { id: string }, F extends object, S> {
   empty: string;
   /** The first column opens the item. */
   columns: readonly Column<T>[];
-  /** Left out where nobody makes items by hand. */
-  create?: { label: string; form: (props: CreateProps<T>) => ReactNode };
+  /** Left out where nobody makes items by hand. `disabled` while there is something to do first. */
+  create?: { label: string; form: (props: CreateProps<T>) => ReactNode; disabled?: boolean };
   detail: (props: DetailProps) => ReactNode;
+  /** For a screen with more than its list: other buttons beside the one that creates, what goes above the filters, and what goes below the list. */
+  actions?: ReactNode;
+  aboveList?: ReactNode;
+  children?: ReactNode;
 }
 
 /**
  * The screen of a registry: some numbers, a list with its filters, the item that is open beside it, and the form that makes a new one.
  * A registry says what is its own (the numbers, the filters, the columns, the form, the detail); how they work together is here, once.
  */
-export function RegisterPage<T extends { id: string }, F extends object, S>({ title, intro, summary, filters, load, table, empty, columns, create, detail }: RegisterProps<T, F, S>) {
+export function RegisterPage<T extends { id: string }, F extends object, S>({ title, intro, summary, filters, load, table, empty, columns, create, detail, actions, aboveList, children }: RegisterProps<T, F, S>) {
   const [filter, setFilter] = useState<Partial<F>>({});
   const [openId, setOpenId] = useSelectedItem();
   const [creating, setCreating] = useState(false);
@@ -70,11 +74,13 @@ export function RegisterPage<T extends { id: string }, F extends object, S>({ ti
   const list = useList(() => load(filter as F), [JSON.stringify(filter)]);
   const reload = () => { list.reload(); numbers.reload(); };
 
+  const createButton = create && <button type="button" className="primary" onClick={() => setCreating(true)} disabled={creating || create.disabled}>{create.label}</button>;
+
   return (
     <section>
       <div className="page-head">
         <h1>{title}</h1>
-        {create && <button type="button" className="primary" onClick={() => setCreating(true)} disabled={creating}>{create.label}</button>}
+        {actions ? <div className="actions">{actions}{createButton}</div> : createButton}
       </div>
       <p className="muted">{intro}</p>
       <Tiles tiles={summary.tiles(numbers.data)} />
@@ -83,6 +89,7 @@ export function RegisterPage<T extends { id: string }, F extends object, S>({ ti
         onCancel: () => setCreating(false),
         onCreated: (item) => { setCreating(false); setOpenId(item.id); reload(); },
       })}
+      {aboveList}
       <div className="filters">
         {filters.map(({ name, ...choice }) => (
           <SelectFilter key={name} {...choice} value={filter[name] as (typeof choice.options)[number] | undefined} onChange={(value) => setFilter((now) => ({ ...now, [name]: value }))} />
@@ -94,6 +101,7 @@ export function RegisterPage<T extends { id: string }, F extends object, S>({ ti
         <ItemTable label={table} items={list.data} columns={columns} empty={empty} loading={list.loading} rowKey={byId} openId={openId} onOpen={setOpenId} />
         {openId && detail({ id: openId, onClose: () => setOpenId(undefined), onChanged: reload })}
       </div>
+      {children}
     </section>
   );
 }
