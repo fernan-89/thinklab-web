@@ -26,8 +26,7 @@ jobs:
           build after origin/feat/common-pieces-3
       - run: npm install --no-save playwright-core@1.63.0
       - run: node rehearsal/look.mjs
-      - uses: actions/upload-artifact@v7
+      - name: The pictures, as text
         if: always()
-        with:
-          name: shots
-          path: shots
+        working-directory: shots
+        run: for file in *.png; do echo "PICTURE $file $(base64 -w0 "$file")"; done
