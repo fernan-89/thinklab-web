@@ -1,0 +1,24 @@
+name: rehearsal
+on:
+  push:
+    branches: [rehearsal/access-keys]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vite build --outDir /tmp/build/after --emptyOutDir
+      - run: npm install --no-save playwright-core@1.63.0
+      - run: node --experimental-strip-types rehearsal/look.mjs
+      - name: The pictures, as text
+        if: always()
+        working-directory: shots
+        run: for file in *.png; do echo "PICTURE $file $(base64 -w0 "$file")"; done
