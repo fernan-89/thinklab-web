@@ -17,6 +17,7 @@ import type {
   StockEntry, StockItem, StockStatus,
   TopologyEdge, TopologyNode, TraversalDirection,
   RegistryPromise,
+  AccessKey, CreatedAccessKey,
   InstallKit, InstallKitFamily, InstallKitStatus, InstallOutcome, InstallReport, StickDefinition,
 } from './types';
 
@@ -64,6 +65,13 @@ export interface SessionTokens {
 export const authApi = (api: ApiClient) => ({
   signIn: (organisationId: string, email: string, password: string) =>
     api.post<SessionTokens>(`${AUTH}/session/initiate`, { organisationId, email, password }),
+});
+
+/** The access keys of the person who is signed in. The key itself comes only in the answer that creates it. */
+export const accessKeyApi = (api: ApiClient) => ({
+  create: (name: string) => api.post<CreatedAccessKey>(`${AUTH}/access-key/initiate`, { name }),
+  list: (part?: Part) => api.getPage<AccessKey>(`${AUTH}/access-key/retrieve`, {}, part),
+  cancel: (id: string) => api.put(`${AUTH}/access-key/${id}/control/revoke`),
 });
 
 export const assetApi = (api: ApiClient) => ({

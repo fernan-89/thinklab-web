@@ -161,6 +161,7 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
   body:has(.split > .detail > .detail-head) { overflow: hidden; }
 }
 .detail-head, .card-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.card-head > h2 { min-width: 0; overflow-wrap: anywhere; }
 dl { margin: 0.5rem 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.9rem; }
 dl > div { display: contents; }
 dt { color: var(--muted); }
@@ -171,6 +172,9 @@ dl.inline > div { display: flex; gap: 0.4rem; }
 .audit { margin: 0; padding-left: 1.1rem; }
 .audit li { margin-bottom: 0.5rem; }
 
+/* A text to copy: its name, the text, which can be long and never makes the page scroll sideways, and the button. */
+.copyable { display: grid; gap: 0.25rem; justify-items: start; margin-top: 0.75rem; }
+.copyable code { overflow-wrap: anywhere; user-select: all; }
 .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
 .card { background: var(--surface); border: 1px solid var(--border); padding: 1rem; }
 
